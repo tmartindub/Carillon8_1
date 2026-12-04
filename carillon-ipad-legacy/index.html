@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#183440">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../carillon-ipad-test/icon-192.png">
+<title>Carillon Bells · Legacy iPad Test</title>
+<style>
+body{margin:0;background:#f5f0e7;color:#183440;font:100% system-ui,-apple-system,sans-serif}main{max-width:38rem;margin:auto;padding:1.4rem}
+h1{font:2.4rem Georgia,serif;margin:.35rem 0}p,li{line-height:1.5}header small{font-weight:700;letter-spacing:.1em}
+section{background:#fff;border:1px solid #e1d9ca;padding:1.15rem;border-radius:.9rem;margin:1rem 0}
+label{display:block;margin:.6rem 0}.actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.75rem 0}
+input,button{font:inherit;min-height:44px;border-radius:.4rem;box-sizing:border-box}input{width:8rem;padding:.4rem;border:1px solid #526b73}
+button{padding:.4rem .85rem;color:#fff;background:#183440;border:0;font-weight:650}button:disabled{opacity:.5}
+button:focus,input:focus{outline:2px solid #8c601a;outline-offset:2px}
+#status{font-weight:700;border-left:4px solid #a8762e;background:#f7f0df;padding:.7rem}h2{margin:.1rem 0;font-size:1.15rem}
+</style>
+</head>
+<body>
+<main>
+<header><small>LEGACY iPAD TEST · NO WEBASSEMBLY</small><h1>Carillon Bells</h1><p>One test chime. Keep Safari open and the screen awake. Start with your speaker volume low.</p></header>
+<section aria-labelledby="controls">
+<h2 id="controls">Playback test</h2>
+<label for="delay">Delay in seconds (5–43,200)</label>
+<input id="delay" type="number" inputmode="numeric" min="5" max="43200" value="15">
+<div class="actions"><button id="test" type="button">Test sound</button><button id="arm" type="button">Arm</button><button id="stop" type="button">Stop</button></div>
+<p id="status" role="status">Not armed.</p>
+<p id="due"></p>
+<p>Arm plays a short preview and then schedules one chime. Leaving the page or locking the screen cancels the test if detected.</p>
+<audio id="chime" src="test-chime.mp3" preload="auto"></audio>
+<noscript><p>JavaScript is off. Turn it on to run the playback test.</p></noscript>
+</section>
+<section aria-labelledby="evidence">
+<h2 id="evidence">Test results</h2>
+<p id="offline">Checking whether offline mode is available…</p>
+<ol id="log" reversed></ol>
+</section>
+</main>
+<script>
+(function () {
+  'use strict';
+  function id(name) { return document.getElementById(name); }
+  var media = id('chime'), active = false, pending = false, generation = 0, deadline = 0;
+  var previousWall = 0, previousElapsed = 0, playingScheduled = false;
+  function status(message) { id('status').textContent = message; }
+  function record(message) {
+    var log = id('log'), item = document.createElement('li');
+    item.textContent = new Date().toLocaleTimeString() + ' · ' + message;
+    log.insertBefore(item, log.firstChild);
+    while (log.children.length > 40) log.removeChild(log.lastChild);
+  }
+  function rewind() {
+    try { media.pause(); media.currentTime = 0; } catch (error) { /* Media may not be loaded yet. */ }
+  }
+  function cancel(message) {
+    generation++;
+    active = pending = playingScheduled = false;
+    rewind();
+    id('due').textContent = '';
+    status(message);
+    record(message);
+  }
+  function play() {
+    try { media.currentTime = 0; } catch (error) { /* Play can still start at the beginning. */ }
+    return Promise.resolve(media.play());
+  }
+  function playError(error) { return (error && (error.name || error.message)) || 'Unknown audio error'; }
+  function userPlay(arm) {
+    if (document.hidden || active || pending || playingScheduled) return;
+    var seconds = Number(id('delay').value), stamp = ++generation, result;
+    if (arm && (!Number.isInteger(seconds) || seconds < 5 || seconds > 43200)) {
+      status('Enter a whole number from 5 through 43,200 seconds.');
+      return;
+    }
+    pending = true;
+    // Start media inside the original tap. Reuse the same audio element for the scheduled chime.
+    try { result = play(); }
+    catch (error) { cancel('The preview could not play: ' + playError(error)); return; }
+    result.then(function () {
+      if (stamp !== generation || document.hidden) return;
+      pending = false;
+      record(arm ? 'Arm preview started' : 'Test sound started');
+      if (!arm) { status('Test sound started. Did you hear it?'); return; }
+      previousWall = Date.now();
+      previousElapsed = performance.now();
+      deadline = previousWall + seconds * 1000;
+      active = true;
+      id('due').textContent = 'Scheduled for ' + new Date(deadline).toLocaleTimeString();
+      status('Armed. Keep this page visible.');
+      record('Armed for one chime in ' + seconds + ' seconds');
+    }).catch(function (error) {
+      if (stamp === generation) cancel('The preview could not play: ' + playError(error));
+    });
+  }
+  setInterval(function () {
+    if (!active) return;
+    var wall = Date.now(), elapsed = performance.now();
+    var gap = elapsed - previousElapsed, drift = wall - previousWall - gap;
+    previousWall = wall;
+    previousElapsed = elapsed;
+    if (document.hidden || gap > 10000 || gap < 0 || Math.abs(drift) > 2000 || wall > deadline + 2000) {
+      cancel('The page paused or the clock changed. Missed chime skipped.');
+      return;
+    }
+    if (wall < deadline) return;
+    active = false;
+    pending = true;
+    var stamp = generation, result;
+    status('Asking Safari to start the scheduled chime…');
+    record('Scheduled start requested');
+    try { result = play(); }
+    catch (error) { cancel('Scheduled chime could not play: ' + playError(error)); return; }
+    result.then(function () {
+      if (stamp !== generation || document.hidden) return;
+      pending = false;
+      playingScheduled = true;
+      status('Browser reported that the chime started. Did you hear it?');
+      record('Scheduled chime started (' + (Date.now() - deadline) + ' ms after deadline)');
+    }).catch(function (error) {
+      if (stamp === generation) cancel('Scheduled chime could not play: ' + playError(error));
+    });
+  }, 250);
+  media.addEventListener('ended', function () {
+    if (playingScheduled) {
+      playingScheduled = false;
+      id('due').textContent = '';
+      status('Test complete. Not armed.');
+      record('Scheduled chime ended');
+    }
+  });
+  media.addEventListener('error', function () {
+    if (active || pending || playingScheduled) cancel('Safari reported an audio file error.');
+  });
+  id('test').onclick = function () { userPlay(false); };
+  id('arm').onclick = function () { userPlay(true); };
+  id('stop').onclick = function () { cancel('Stopped. Not armed.'); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && (active || pending || !media.paused)) cancel('Page hidden. Test canceled.');
+  });
+  window.addEventListener('pagehide', function () {
+    if (active || pending || playingScheduled) cancel('Page closed. Test canceled.');
+  });
+  record('Opened. Not armed.');
+  if ('serviceWorker' in navigator) {
+    var check = function () {
+      if (!navigator.serviceWorker.controller) return;
+      var channel = new MessageChannel();
+      channel.port1.onmessage = function (event) {
+        id('offline').textContent = event.data.ready ? 'Offline cache ready. Try the online chime test first.' : 'Offline cache not ready. Keep Wi-Fi on.';
+        channel.port1.close();
+      };
+      navigator.serviceWorker.controller.postMessage('check', [channel.port2]);
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', check);
+    navigator.serviceWorker.register('legacy-sw.js', {updateViaCache:'none'}).then(check).catch(function () {
+      id('offline').textContent = 'Offline mode unavailable. Keep Wi-Fi on.';
+    });
+    check();
+  } else {
+    id('offline').textContent = 'Offline mode unavailable. Keep Wi-Fi on.';
+  }
+}());
+</script>
+</body>
+</html>
