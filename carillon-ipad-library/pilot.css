@@ -1,0 +1,13 @@
+
+body{margin:0;background:#f5f0e7;color:#183440;font:100% system-ui,-apple-system,sans-serif}main{max-width:38rem;margin:auto;padding:1.4rem}
+h1{font:2.4rem Georgia,serif;margin:.35rem 0}p,li{line-height:1.5}header small{font-weight:700;letter-spacing:.1em}
+section{background:#fff;border:1px solid #e1d9ca;padding:1.15rem;border-radius:.9rem;margin:1rem 0}
+label{display:block;margin:.6rem 0}.actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.75rem 0}
+input,button{font:inherit;min-height:44px;border-radius:.4rem;box-sizing:border-box}input{width:8rem;padding:.4rem;border:1px solid #526b73}
+button{padding:.4rem .85rem;color:#fff;background:#183440;border:0;font-weight:650}button:disabled{opacity:.5}
+button:focus,input:focus{outline:2px solid #8c601a;outline-offset:2px}
+#status{font-weight:700;border-left:4px solid #a8762e;background:#f7f0df;padding:.7rem}h2{margin:.1rem 0;font-size:1.15rem}
+
+select{display:block;width:100%;font:inherit;min-height:44px;padding:.3rem;border:1px solid #526b73;border-radius:.4rem}
+input[type=file]{width:100%;padding:.5rem 0;border:0}
+label{font-weight:600}.note{color:#4d626a}#progress{margin-bottom:0}

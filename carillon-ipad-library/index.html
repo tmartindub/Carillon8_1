@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#183440">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../carillon-ipad-test/icon-192.png">
+<link rel="stylesheet" href="pilot.css">
+<title>Carillon Bells · MP3 Library Test</title>
+</head>
+<body>
+<main>
+<header><small>MP3 LIBRARY TEST · NO WEBASSEMBLY</small><h1>Carillon Bells</h1><p>Import a few of your own recordings, then test whether the iPad can play them on schedule and offline.</p></header>
+<section aria-labelledby="library-title">
+<h2 id="library-title">1. Import recordings</h2>
+<p>Start with 5–10 MP3s. Files stay in this browser on this device. They are not sent to GitHub. Keep your original copies.</p>
+<label for="files">Choose MP3 files from Files</label>
+<input id="files" type="file" accept=".mp3,audio/mpeg" multiple disabled>
+<p id="progress" role="status">Opening local storage…</p>
+<p id="count">No recordings loaded.</p>
+</section>
+<section aria-labelledby="test-title">
+<h2 id="test-title">2. Play or schedule</h2>
+<label for="first">First recording</label>
+<select id="first" disabled><option value="">Import recordings first</option></select>
+<label for="second">Second recording (optional)</label>
+<select id="second" disabled><option value="">None</option></select>
+<label for="delay">Delay before the first recording (5–43,200 seconds)</label>
+<input id="delay" type="number" inputmode="numeric" min="5" max="43200" value="15">
+<div class="actions"><button id="test" type="button" disabled>Play first now</button><button id="arm" type="button" disabled>Arm</button><button id="stop" type="button">Stop</button></div>
+<p id="status" role="status">Not armed.</p>
+<p id="due"></p>
+<p class="note">Arm plays the short test chime immediately. Your first MP3 plays after the delay. If you choose a second MP3, it plays five seconds after the first finishes. Keep the page visible and the screen awake. Reloading always disarms.</p>
+<audio id="player" preload="auto"></audio>
+<noscript><p>JavaScript is off. Turn it on to run the playback test.</p></noscript>
+</section>
+<section aria-labelledby="evidence">
+<h2 id="evidence">Test results</h2>
+<p id="offline">Checking whether offline mode is available…</p>
+<ol id="log" reversed></ol>
+</section>
+</main>
+<script src="pilot.js"></script>
+</body>
+</html>
