@@ -1,0 +1,23 @@
+{
+  "name": "Carillon Bells Playback Probe",
+  "short_name": "Carillon Probe",
+  "id": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f1e9",
+  "theme_color": "#142936",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    }
+  ],
+  "scope": "./"
+}
