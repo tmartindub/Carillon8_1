@@ -22,7 +22,7 @@ const BellSchedule = (() => {
   function silence(plan,date,inclusive=false) {
     const day=weekday(date),time=timeKey(date),stamp=dateKey(date)+'T'+time;
     for (const r of plan.rules) {
-      if(!r.start||!r.end||r.start===r.end) continue;
+      if(r.enabled===false||!r.start||!r.end||r.start===r.end) continue;
       const beforeEnd=inclusive ? time<=r.end : time<r.end;
       const active=r.start<r.end ? r.days[day] && time>=r.start && beforeEnd :
         (r.days[day] && time>=r.start)||(r.days[(day+6)%7] && beforeEnd);

@@ -36,13 +36,8 @@
   function report(s){status(s);}
   function item(text){const li=document.createElement('li');li.textContent=text;return li;}
 
-  function openDatabase(){
-    return new Promise((resolve,reject)=>{
-      const req=indexedDB.open(checkMode?'carillon-web-overnight-v1':'carillon-web-church-v1',1);
-      req.onupgradeneeded=()=>{for(const name of ['profile','played','history']) req.result.createObjectStore(name);};
-      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
-    });
-  }
+  let catalog,dbId=ChurchStore.original,importPreview=null;
+  const savedAudio=new Map();
   function read(store,key){
     return new Promise((ok,no)=>{
       const req=db.transaction(store).objectStore(store).get(key);
@@ -121,6 +116,7 @@
   }
   function fillEditor(){
     dirty=false;$('selectedTitle').textContent=selected?title(selected.path):'Select a song';
+    prepareManual();
     days.forEach((d,i)=>d.checked=!!(selected&&selected.days[i]));
     slots.forEach((t,i)=>t.value=selected&&selected.times[i]||'');
     $('fromDate').value=selected&&selected.from||'';$('toDate').value=selected&&selected.to||'';
@@ -183,13 +179,17 @@
     $('fields').disabled=locked||!selected;$('addFiles').disabled=locked;
     for(const id of ['deleteSong','cancelEdit','saveSong'])$(id).disabled=locked||!selected;
     $('theme').disabled=locked;document.querySelector('#newChurch button').disabled=locked;
-    $('play').disabled=!db||busy||!selected;$('pause').disabled=!busy||!player.getAttribute('src');
+    $('resumeSchedule').disabled=locked;
+    $('rememberAudio').disabled=locked;
+    for(const el of $('databasePanel').querySelectorAll('input,button,select'))el.disabled=locked;
+    const key=selected&&filename(selected.path);
+    $('play').disabled=!db||busy||editingLocked||!selected||(savedAudio.has(key)&&!media.has(key));$('pause').disabled=!busy||!player.getAttribute('src');
     $('stopAudio').disabled=!busy;$('pause').textContent=busy&&player.paused?'Resume':'Pause';
   }
   function stop(msg){
     generation++;armed=false;busy=false;repeats=0;activeEvent=null;player.pause();player.removeAttribute('src');player.load();
     if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
-    $('playerTitle').textContent='Stopped';status(msg);controls();lastSecond='';
+    $('playerTitle').textContent='Stopped';status(msg);controls();resumeHint();lastSecond='';
   }
   function songUrl(song){
     if(song.path===starter && song.custom) return 'test-chime.mp3';
@@ -224,6 +224,8 @@
       if(!await claim(event)||stamp!==generation){if(stamp===generation){busy=false;controls();}return;}
       if(S.silence(plan,new Date())){busy=false;controls();return;}
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
+      await restoreFile(filename(event.song.path));
+      if(stamp!==generation)return;
       activeEvent=event;player.src=songUrl(event.song);activeSong=title(event.song.path);repeats=event.song.repeats;
       await player.play();
       if(stamp===generation){noteEvent(event,{start:Date.now()});$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);}
@@ -248,14 +250,14 @@
   player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');};
   $('arm').onclick=async()=>{
     if(!armed && dirty){status('Save or cancel the song edits first.');controls();return;}
-    if(armed){stop('Bells stopped.');history('Stopped by operator');return;}
+    if(armed){stop('Bells stopped.');rememberRunning(false);history('Stopped by operator');return;}
     if(!plan.songs.some(s=>s.times.length)){status('Save a play time before enabling the schedule.');controls();return;}
     const stamp=++generation;
     try{
       armed=true;busy=true;controls();rebuild();previous=Date.now();previousTick=performance.now();
       // Safari needs the first play call within the tap. Respect silence during the confirmation.
       player.muted=userMuted||!!S.silence(plan,new Date());player.src='test-chime.mp3';repeats=0;await player.play();
-      if(stamp===generation){status('Bells are on.');history('Schedule started');}
+      if(stamp===generation){rememberRunning(true);status('Bells are on.');history('Schedule started');}
     }catch(e){if(stamp===generation)stop('Could not start audio. '+e.message);}
   };
   async function playSelected(){
@@ -328,11 +330,12 @@
     $('fileMenu').open=false;
     document.querySelectorAll('.dialog section').forEach(s=>s.hidden=s.id!==panel);
     $('panelTitle').textContent=button.textContent;
+    if(panel==='databasePanel')databaseList().catch(e=>$('dbMessage').textContent=e.message);
     if(panel==='systemPanel')$('orgName').value=plan.name;
     if(panel==='schedulePanel')rebuildViewOnly();
     if(panel==='groupsPanel')$('groupList').replaceChildren(...Array.from(new Set(plan.songs.map(s=>s.group))).sort().map(item));
     if(panel==='silencePanel'){
-      const rules=plan.rules.map(r=>r.label+' · '+r.start+' – '+r.end);
+      const rules=plan.rules.filter(r=>r.enabled!==false).map(r=>r.label+' · '+r.start+' – '+r.end);
       rules.push(...plan.windows.map(w=>w.label+' · '+w.begin+' – '+w.end));
       $('rules').replaceChildren(...(rules.length?rules:['No silence windows configured.']).map(item));
     }
@@ -348,7 +351,7 @@
   $('overlay').onclick=e=>{if(e.target===$('overlay'))closePanel();};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('overlay').hidden)closePanel();});
   document.querySelectorAll('[data-exit]').forEach(btn=>btn.onclick=()=>{
-    if(!canLeave())return;stop('Stopped');fillEditor();$('operator').hidden=true;$('exited').hidden=false;$('fileMenu').open=false;
+    if(!canLeave())return;stop('Stopped');rememberRunning(false);fillEditor();$('operator').hidden=true;$('exited').hidden=false;$('fileMenu').open=false;
   });
   $('return').onclick=()=>{$('operator').hidden=false;$('exited').hidden=true;};
   $('newChurch').onsubmit=async e=>{
@@ -359,7 +362,7 @@
     if(armed||busy||!canLeave()){applyTheme(plan.theme);return;}
     try{await save({...plan,theme:$('theme').value});}catch(e){applyTheme(plan.theme);status(e.message);}
   };
-  $('editSong').oninput=()=>{dirty=true;};
+  $('fields').oninput=()=>{dirty=true;};
   $('editSong').onsubmit=async e=>{
     e.preventDefault();if(armed||busy||editingLocked||!selected)return;
     try{
@@ -395,14 +398,15 @@
   $('addFiles').onclick=()=>{if(canLeave())$('files').click();};
   $('files').onchange=async e=>{
     const files=Array.from(e.target.files);e.target.value='';if(armed||busy||editingLocked||!files.length)return;
-    const songs=plan.songs.slice(),firstNew=songs.length;let linked=0;
+    const songs=plan.songs.slice(),firstNew=songs.length,accepted=[];let linked=0;
     try{
       editingLocked=true;controls();
       for(const file of files){
         if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))continue;
         const key=filename(file.name),prior=media.get(key);
-        if(ambiguous.has(key)||(prior&&(prior.size!==file.size||prior.lastModified!==file.lastModified))){ambiguous.add(key);media.delete(key);continue;}
-        media.set(key,file);linked++;
+        const info=savedAudio.get(key),knownModified=prior&&prior.lastModified!=null?prior.lastModified:info&&info.modified;
+        if(ambiguous.has(key)||(prior&&(prior.size!==file.size||(knownModified!=null&&knownModified!==file.lastModified)))){ambiguous.add(key);media.delete(key);continue;}
+        media.set(key,file);accepted.push([key,file]);linked++;
         if(!songs.some(s=>filename(s.path)===key))songs.push({...starterSong(),path:file.name});
       }
       for(let i=firstNew;i<songs.length;i+=6){
@@ -411,7 +415,22 @@
         }));
       }
       if(songs.length!==firstNew){await save({...plan,songs});selected=songs[firstNew];fillEditor();renderSongs();}
-      status(linked+' MP3 recording(s) available for this session.'+(ambiguous.size?' Duplicate filenames need distinct names.':''));
+      let saved=0,failure='';
+      if($('rememberAudio').checked){
+        for(const [key,file] of accepted){
+          try{
+            const old=savedAudio.get(key);
+            if(!old||old.size!==file.size||old.modified!==file.lastModified){
+              status('Saving MP3 '+(saved+1)+' of '+accepted.length+' on this iPad…');
+              savedAudio.set(key,await ChurchStore.copyAudio(db,key,file));
+            }
+            saved++;
+          }catch(e){
+            failure=' Local copying stopped: '+(e.name==='QuotaExceededError'?'device storage is full.':e.message);break;
+          }
+        }
+      }
+      status(linked+' MP3 recording(s) available for this session. '+saved+' kept for restart.'+failure+(ambiguous.size?' Duplicate filenames need distinct names.':''));
     }catch(e){status(e.message);}finally{editingLocked=false;controls();}
   };
   $('runCheck').onclick=async()=>{
@@ -432,8 +451,94 @@
     finally{startingCheck=false;controls();}
   };
   $('stopCheck').onclick=()=>{stop('Check stopped. Recorded results are saved.');history('Check stopped by operator');showResults();};
+  async function databaseList(){
+    const entries=await ChurchStore.all(catalog,'entries');
+    const choices=new Map(entries.map(entry=>[entry.id,entry.name]));
+    choices.set(dbId,plan.name);
+    $('databaseList').replaceChildren(...Array.from(choices,([id,name])=>{
+      const option=document.createElement('option');option.value=id;option.textContent=name+(id===dbId?' (open)':'');return option;
+    }));
+    $('databaseList').value=dbId;
+    $('dbMessage').textContent=armed?'Stop the schedule before changing databases.':'';
+  }
+  async function databaseAction(action){
+    if(armed||busy||editingLocked||!canLeave())return;
+    try{editingLocked=true;controls();await action();}
+    catch(e){$('dbMessage').textContent=e.message;}
+    finally{editingLocked=false;controls();}
+  }
+  async function switchDatabase(entry){
+    await ChurchStore.activate(catalog,{id:dbId,name:plan.name},entry);
+    location.reload();
+  }
+  async function installPlan(next){
+    const id=await ChurchStore.newDatabase(next);
+    await switchDatabase({id,name:next.name});
+  }
+  $('databaseFile').onchange=e=>{
+    const file=e.target.files[0];e.target.value='';if(!file)return;
+    databaseAction(async()=>{
+      importPreview=null;$('dbPreview').hidden=true;$('dbMessage').textContent='Reading '+file.name+'…';
+      importPreview=await ChurchDatabase.load(file);
+      $('dbSummary').textContent=importPreview.name+' · '+importPreview.songs.length+' playlist entries · '+importPreview.rules.filter(r=>r.enabled!==false).length+' enabled silence windows';
+      $('dbPreview').hidden=false;$('dbMessage').textContent='Ready to open a local copy. Your current database stays in the list.';
+    });
+  };
+  $('discardImport').onclick=()=>{importPreview=null;$('dbPreview').hidden=true;$('dbMessage').textContent='';};
+  $('useImported').onclick=()=>databaseAction(async()=>{if(importPreview)await installPlan(importPreview);});
+  $('createDb').onsubmit=e=>{
+    e.preventDefault();const name=$('dbName').value.trim();
+    if(name)databaseAction(()=>installPlan({...fresh(name),playlistVersion:1}));
+  };
+  $('switchDb').onclick=()=>databaseAction(async()=>{
+    const id=$('databaseList').value;if(id===dbId){$('dbMessage').textContent='This database is already open.';return;}
+    const entry=await ChurchStore.get(catalog,'entries',id);if(!entry)throw Error('This database is unavailable.');
+    await switchDatabase(entry);
+  });
+  $('exportDb').onclick=()=>databaseAction(async()=>{
+    const blob=await ChurchDatabase.exportFile(plan),url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download=(plan.name.replace(/[^a-z0-9 ._-]/gi,'_')||'Carillon')+'.db';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $('dbMessage').textContent='Schedule copy prepared. Save the .db file in Files or Downloads.';
+  });
+  function resumeHint(){
+    const pending=localStorage.getItem('carillon.resume.'+dbId)==='on'&&!armed;
+    $('resumeSchedule').hidden=!pending||checkMode;
+  }
+  function rememberRunning(value){
+    if(checkMode)return;
+    if(value)localStorage.setItem('carillon.resume.'+dbId,'on');
+    else localStorage.removeItem('carillon.resume.'+dbId);
+    resumeHint();
+  }
+  $('resumeSchedule').onclick=()=>$('arm').click();
+  $('rememberAudio').onchange=()=>localStorage.setItem('carillon.copy.'+dbId,$('rememberAudio').checked?'on':'off');
+  async function restoreFile(key){
+    if(media.has(key)||!savedAudio.has(key))return;
+    const file=await read('profile',['audio',key]);
+    if(file instanceof Blob)media.set(key,file);
+    else savedAudio.delete(key);
+  }
+  async function prepareManual(){
+    const song=selected;if(!song)return;
+    const key=filename(song.path);
+    if(!media.has(key)&&savedAudio.has(key)){
+      controls();
+      try{await restoreFile(key);}catch(e){status('Saved MP3 unavailable. Select it again using Add files.');savedAudio.delete(key);}
+      controls();
+    }
+  }
   async function init(){
-    db=await openDatabase();
+    if(!checkMode){
+      catalog=await ChurchStore.open('carillon-web-directory-v1',true);
+      dbId=await ChurchStore.get(catalog,'settings','active')||ChurchStore.original;
+    }
+    db=await ChurchStore.open(checkMode?'carillon-web-overnight-v1':dbId);
+    if(!checkMode){
+      (await ChurchStore.info(db)).forEach(info=>savedAudio.set(info.key,info));
+      $('rememberAudio').checked=localStorage.getItem('carillon.copy.'+dbId)!=='off';
+      resumeHint();
+    }
     const stored=await read('profile','current');if(stored){plan=stored.plan;revision=stored.revision;}
     if(!checkMode){
       if(!stored)plan=fresh('My organization');
