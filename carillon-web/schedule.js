@@ -35,7 +35,7 @@ const BellSchedule = (() => {
     const key=dateKey(date),day=weekday(date),events=[];
     for(const song of plan.songs){
       if(!song.from||!song.to||key<song.from||key>song.to||!song.days[day]) continue;
-      for(const time of song.times){
+      for(const time of new Set(song.times.filter(Boolean))){
         const at=new Date(date.getFullYear(),date.getMonth(),date.getDate(),...time.split(':').map(Number));
         if(timeKey(at)!==time||silence(plan,at,true)) continue;
         events.push({song,time,at:at.getTime(),id:JSON.stringify([key,time,song.playlist,song.path])});

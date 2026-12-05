@@ -506,3 +506,8 @@ a {
 .remember {font-size:.82rem; align-self:flex-end; margin:.45rem 0 .15rem;}
 #databasePanel p,.dialog .hint {font-size:.91rem;}
 .dialog hr {border:0; border-top:1px solid var(--line); margin:1rem 0;}
+#clockFace,#handPreview {display:block;width:100%;height:auto;background:center/100% 100% no-repeat url('clock-face.webp');}
+.dialog.wideClock {width:min(90rem,97vw);}
+#reportText {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;}
+.ruleDays {display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0;}
+#toolsMessage:not([hidden]) {font-weight:600;}

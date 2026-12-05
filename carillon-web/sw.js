@@ -1,13 +1,13 @@
 'use strict';
 var base = self.registration.scope;
 var prefix = 'carillon-church-web:' + base + ':';
-var name = prefix + '5';
+var name = prefix + '6';
 var page = new URL('index.html', base).href;
 var chime = new URL('test-chime.mp3', base).href;
 var manifest = new URL('manifest.webmanifest', base).href;
 var script = new URL('app.js', base).href;
 var css = new URL('style.css', base).href;
-var files = [page, chime, manifest, script, css].concat(['schedule.js','overnight.js','icon-192.png','overnight.html','playlist.html','database.html','library-store.js','database.js','schema.sql','sql-asm.js'].map(function(file){return new URL(file,base).href;}));
+var files = [page, chime, manifest, script, css].concat(['schedule.js','overnight.js','icon-192.png','overnight.html','playlist.html','database.html','library-store.js','database.js','schema.sql','sql-asm.js','clock-face.webp','clock.js','calendar.js','operator-tools.js'].map(function(file){return new URL(file,base).href;}));
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(name).then(function(cache){
     return cache.addAll(files.map(function(url){return new Request(url,{cache:"reload"});}));
@@ -22,11 +22,12 @@ self.addEventListener('message', function (event) {
   if (event.data !== 'check' || !event.ports[0]) return;
   event.waitUntil(caches.open(name).then(function (cache) {
     return Promise.all(files.map(function(url){return cache.match(url);}));
-  }).then(function (assets) { event.ports[0].postMessage({database: true, playlist: true, overnight: true, ready: assets.every(function (item) { return !!item; })}); }));
+  }).then(function (assets) { event.ports[0].postMessage({operator: true, database: true, playlist: true, overnight: true, ready: assets.every(function (item) { return !!item; })}); }));
 });
 self.addEventListener('fetch', function (event) {
   var req = event.request, url = req.url;
   if (req.method !== 'GET') return;
+  if(req.mode==='navigate')url=url.split('?')[0];
   var atHome = req.mode === 'navigate' && (url.split('?')[0] === base || url.split('?')[0] === page);
   if (!atHome && files.indexOf(url) === -1) return;
   event.respondWith(caches.open(name).then(function (cache) {

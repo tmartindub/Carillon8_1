@@ -1,0 +1,112 @@
+"""Exercise the v9 operator controls offline, including actual audio playback."""
+import argparse
+import functools
+import re
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--web-root", type=Path, default=Path(__file__).resolve().parents[2])
+parser.add_argument("--chromium")
+args = parser.parse_args()
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(args.web_root)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/carillon-web/"
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
+    context = browser.new_context(viewport={"width": 1024, "height": 768})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url + "database.html")
+    expect(page.locator("#offline")).to_contain_text("Ready to open offline")
+    context.set_offline(True)
+
+    def panel(name):
+        page.click(f"nav [data-panel={name}]")
+
+    def close():
+        page.click("#closePanel")
+
+    panel("silencePanel")
+    page.fill("#ruleName", "Quiet hours")
+    page.check("#ruleOn")
+    page.locator("#ruleDays input").first.check()
+    page.fill("#ruleStart", "23:00:00")
+    page.fill("#ruleEnd", "06:00:00")
+    page.click("#ruleEditor button")
+    expect(page.locator("#toolsMessage")).to_have_text("Silence window saved.")
+    assert page.evaluate("""() => BellSchedule.silence({windows:[],rules:[{label:'Quiet hours',days:[true,false,false,false,false,false,false],start:'23:00:00',end:'06:00:00'}]},new Date(2026,11,8,3))""") == "Quiet hours"
+    page.click("#calcHoly")
+    expect(page.locator("#ash_wed_begin")).not_to_have_value("")
+    page.click("#specialEditor button:last-child")
+    expect(page.locator("#toolsMessage")).to_have_text("Calendar silence saved.")
+    assert page.evaluate("ChurchCalendar.holyDates({},new Date(2027,0,3)).ash_wed_begin") == "2027-02-10"
+    close()
+
+    panel("groupsPanel")
+    page.fill("#groupName", "Christmas")
+    page.fill("#groupStart", "2026-12-20")
+    page.fill("#groupEnd", "2026-12-27")
+    page.fill("#groupTime", "11:00:00")
+    page.click("#groupEditor button")
+    expect(page.locator("#toolsMessage")).to_have_text("Group schedule saved.")
+    page.click("#calcGroups")
+    expect(page.locator("#groupStart")).to_have_value(page.evaluate("ChurchCalendar.recalculateGroups({groups:[{name:'Christmas'}],songs:[]},new Date()).groups[0].start"))
+    close()
+
+    panel("randomPanel")
+    page.fill("#rotationFolder", "Random/Default")
+    page.click("#rotationForm button")
+    expect(page.locator("#toolsMessage")).to_have_text("Random music slot saved.")
+    recording = {"name":"Peal.mp3","mimeType":"audio/mpeg","buffer":(args.web_root/"carillon-web/test-chime.mp3").read_bytes()}
+    page.set_input_files("#poolFiles", recording)
+    expect(page.locator("#toolsMessage")).to_contain_text("1 kept for restart")
+    page.click("#addGenerator")
+    expect(page.locator("#toolsMessage")).to_contain_text("Generator added")
+    assert page.evaluate("""() => {
+        const plan={rotation:[{slot:1,folder:'A'},{slot:2,folder:'B',start:'2000-12-20',end:'2000-01-04'}]};
+        return [new Date(2027,0,2),new Date(2027,0,5)].map(t=>OperatorTools.activeSlot(plan,t).folder).join('');
+    }""") == "BA"
+    close()
+    page.reload()
+    page.get_by_role("button", name="Random Music Generator",exact=False).click()
+    page.click("#play")
+    expect(page.locator("#log")).to_contain_text("Played Peal")
+    page.wait_for_function("document.querySelector('audio').ended")
+
+    panel("handsPanel")
+    expect(page.locator("#handChoice option")).to_have_count(19)
+    for index in range(19):
+        page.select_option("#handChoice", str(index))
+        assert page.evaluate("document.querySelector('#handPreview').getContext('2d').getImageData(840,430,1,1).data[3]") == 255
+    page.click("#saveHands")
+    expect(page.locator("#toolsMessage")).to_have_text("Clock hands saved.")
+    close()
+    panel("clockPanel")
+    expect(page.locator("#clockFace")).to_be_visible()
+    close()
+
+    panel("reportsPanel")
+    expect(page.locator("#reportText")).to_contain_text("0 missing recordings")
+    expect(page.locator("#mailReport")).to_have_attribute("href", re.compile("^mailto:"))
+    with page.expect_download() as report:
+        page.click("#saveReport")
+    assert "Played Peal" in Path(report.value.path()).read_text()
+    close()
+    page.reload()
+    panel("handsPanel")
+    expect(page.locator("#handChoice")).to_have_value("18")
+    assert not errors, errors
+    browser.close()
+    print("PASS weekly and holiday silence, seasonal groups, annual dates, seasonal rotation, restored random audio, all 19 hands, offline clock, report download, and email draft link.")

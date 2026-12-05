@@ -62,8 +62,7 @@
     const li=item(new Date().toLocaleString()+' · '+message);
     $('log').prepend(li);while($('log').children.length>60) $('log').lastChild.remove();
     const tx=db.transaction('history','readwrite'),store=tx.objectStore('history');
-    store.put(li.textContent,Date.now()+'-'+Math.random());const keys=store.getAllKeys();
-    keys.onsuccess=()=>keys.result.slice(0,-60).forEach(k=>store.delete(k));
+    store.put(li.textContent,Date.now()+'-'+Math.random());store.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));
   }
   function rebuild(now=new Date(),earliest=now.getTime()){
     day=S.dateKey(now);events=plan?S.dailyEvents(plan,now):[];
@@ -75,6 +74,7 @@
   function refresh(now){
     const clock=now.toLocaleDateString(undefined,{weekday:'long',month:'numeric',day:'numeric',year:'numeric'})+'  '+now.toLocaleTimeString();if(clock===lastSecond)return;lastSecond=clock;$('clock').textContent=clock;
     if(!plan)return;
+    operatorTools.draw();
     $('silence').textContent=S.silence(plan,now)||'No active silence';
     const next=armed?events[cursor]:events.find(e=>e.at>=now.getTime());
     $('next').textContent=armed?(next?next.time+' · '+title(next.song.path):'No more bells today'):'Schedule paused';
@@ -175,6 +175,7 @@
       $('runCheck').disabled=!checkReady||armed||startingCheck;$('runCheck').hidden=armed;$('stopCheck').hidden=!armed;return;
     }
     const locked=armed||busy||editingLocked||!db;
+    operatorTools.lock(locked);
     $('arm').checked=armed;$('arm').disabled=!db||editingLocked||(!armed&&busy);
     $('fields').disabled=locked||!selected;$('addFiles').disabled=locked;
     for(const id of ['deleteSong','cancelEdit','saveSong'])$(id).disabled=locked||!selected;
@@ -182,7 +183,8 @@
     $('resumeSchedule').disabled=locked;
     $('rememberAudio').disabled=locked;
     for(const el of $('databasePanel').querySelectorAll('input,button,select'))el.disabled=locked;
-    const key=selected&&filename(selected.path);
+    $('linkSelected').disabled=locked||!selected||selected.path===starter||OperatorTools.randomSong(selected);
+    const key=selected&&manualKey(selected);
     $('play').disabled=!db||busy||editingLocked||!selected||(savedAudio.has(key)&&!media.has(key));$('pause').disabled=!busy||!player.getAttribute('src');
     $('stopAudio').disabled=!busy;$('pause').textContent=busy&&player.paused?'Resume':'Pause';
   }
@@ -191,10 +193,10 @@
     if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
     $('playerTitle').textContent='Stopped';status(msg);controls();resumeHint();lastSecond='';
   }
-  function songUrl(song){
+  function songUrl(song,key){
     if(song.path===starter && song.custom) return 'test-chime.mp3';
-    const key=filename(song.path),file=media.get(key);
-    if(/random music generator/i.test(song.path))throw Error('Random music rotation is unavailable in this trial.');
+    const file=media.get(key);
+    if(OperatorTools.randomSong(song)&&!key)throw Error('Add MP3s to the active Random music collection.');
     if(ambiguous.has(key)||conflictingPaths.has(key))throw Error('More than one recording uses this filename: '+key);
     if(!file)throw Error('Select the MP3 for '+song.path);
     activeUrl=URL.createObjectURL(file);
@@ -224,9 +226,10 @@
       if(!await claim(event)||stamp!==generation){if(stamp===generation){busy=false;controls();}return;}
       if(S.silence(plan,new Date())){busy=false;controls();return;}
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
-      await restoreFile(filename(event.song.path));
+      const key=playKey(event.song);
+      await restoreFile(key);
       if(stamp!==generation)return;
-      activeEvent=event;player.src=songUrl(event.song);activeSong=title(event.song.path);repeats=event.song.repeats;
+      activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
       if(stamp===generation){noteEvent(event,{start:Date.now()});$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);}
     }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history(e.message);status(e.message);busy=false;repeats=0;controls();}}
@@ -245,19 +248,19 @@
       stop('Check finished. Review the recorded results below.');return;
     }
     if(activeSong)$('playerTitle').textContent='Last played: '+activeSong;
-    repeats=0;busy=false;controls();status(armed?'Bells are on.':'Bells stopped.');
+    repeats=0;busy=false;prepareManual();controls();status(armed?'Bells are on.':'Bells stopped.');
   };
   player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');};
   $('arm').onclick=async()=>{
     if(!armed && dirty){status('Save or cancel the song edits first.');controls();return;}
     if(armed){stop('Bells stopped.');rememberRunning(false);history('Stopped by operator');return;}
-    if(!plan.songs.some(s=>s.times.length)){status('Save a play time before enabling the schedule.');controls();return;}
+    if(!ChurchCalendar.sync(plan).songs.some(s=>s.times.some(Boolean))){status('Save a play time before enabling the schedule.');controls();return;}
     const stamp=++generation;
     try{
       armed=true;busy=true;controls();rebuild();previous=Date.now();previousTick=performance.now();
       // Safari needs the first play call within the tap. Respect silence during the confirmation.
       player.muted=userMuted||!!S.silence(plan,new Date());player.src='test-chime.mp3';repeats=0;await player.play();
-      if(stamp===generation){rememberRunning(true);status('Bells are on.');history('Schedule started');}
+      if(stamp===generation){const synced=ChurchCalendar.sync(plan);if(synced!==plan)await save(synced);if(stamp!==generation)return;rememberRunning(true);status('Bells are on.');history('Schedule started');}
     }catch(e){if(stamp===generation)stop('Could not start audio. '+e.message);}
   };
   async function playSelected(){
@@ -265,7 +268,8 @@
     const stamp=++generation;
     try{
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
-      player.src=songUrl(selected);player.muted=userMuted;repeats=selected.repeats||1;activeSong=title(selected.path);busy=true;controls();
+      const key=manualKey(selected);
+      player.src=songUrl(selected,key);player.muted=userMuted;repeats=selected.repeats||1;activeSong=recordingTitle(selected,key);busy=true;controls();
       await player.play();if(stamp===generation){$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played '+activeSong);controls();}
     }catch(e){if(stamp===generation){busy=false;repeats=0;status(e.message);controls();}}
   }
@@ -282,11 +286,29 @@
   player.ontimeupdate=()=>{$('progress').value=player.duration>0?player.currentTime/player.duration:0;};
   $('mute').onclick=()=>{userMuted=!userMuted;player.muted=userMuted||!!S.silence(plan,new Date());$('mute').textContent=userMuted?'Unmute':'Mute';};
   $('volume').oninput=()=>{player.volume=Number($('volume').value)/100;};
+  let maintenancePending=false,maintenanceAttempt='';
+  async function annualMaintenance(now){
+    if(checkMode||!armed||busy||editingLocked||maintenancePending||now.getMonth()!==0)return;
+    const year=now.getFullYear(),minutes=now.getHours()*60+now.getMinutes();
+    const settings=now.getDate()>=2&&minutes>=15&&plan.settingsYear!==year;
+    const groups=now.getDate()===3&&minutes>=2&&plan.groupsYear!==year;
+    if(!settings&&!groups)return;
+    const attempt=S.dateKey(now)+' '+minutes;
+    if(maintenanceAttempt===attempt)return;
+    maintenancePending=true;maintenanceAttempt=attempt;
+    try{
+      let next=plan;
+      if(settings){const special=ChurchCalendar.holyDates(plan.special||{},now);next={...next,special,windows:ChurchDatabase.specialWindows(special),settingsYear:year};}
+      if(groups)next={...ChurchCalendar.recalculateGroups(next,now),groupsYear:year};
+      await save(next);history('Annual calendar updated.');
+    }catch(e){stop('Calendar update failed. '+e.message);}
+    finally{maintenancePending=false;}
+  }
   function tick(){
     const now=new Date(),mono=performance.now(),gap=mono-previousTick,jump=(now.getTime()-previous)-gap;
     const lastWall=previous;previous=now.getTime();previousTick=mono;
     if(!plan){refresh(now);return;}
-    if(day!==S.dateKey(now))trimPlayed(now);
+    if(day!==S.dateKey(now)){trimPlayed(now);if(!checkMode)prepareManual();}
     const discontinuity=gap>10000||Math.abs(jump)>2000||gap<0;
     if(day!==S.dateKey(now)||discontinuity){
       // On an ordinary midnight tick keep bells due since the preceding tick.
@@ -312,6 +334,7 @@
     }
     player.muted=userMuted;
     if(!busy&&cursor<events.length&&events[cursor].at<=now.getTime()) dispatch(events[cursor++]);
+    else annualMaintenance(now);
   }
   setInterval(tick,250);
   document.addEventListener('visibilitychange',()=>{if(document.hidden && (armed||busy)){stop('Page left the foreground. Enable the schedule to resume.');history('Stopped when page was hidden');}});
@@ -333,14 +356,8 @@
     if(panel==='databasePanel')databaseList().catch(e=>$('dbMessage').textContent=e.message);
     if(panel==='systemPanel')$('orgName').value=plan.name;
     if(panel==='schedulePanel')rebuildViewOnly();
-    if(panel==='groupsPanel')$('groupList').replaceChildren(...Array.from(new Set(plan.songs.map(s=>s.group))).sort().map(item));
-    if(panel==='silencePanel'){
-      const rules=plan.rules.filter(r=>r.enabled!==false).map(r=>r.label+' · '+r.start+' – '+r.end);
-      rules.push(...plan.windows.map(w=>w.label+' · '+w.begin+' – '+w.end));
-      $('rules').replaceChildren(...(rules.length?rules:['No silence windows configured.']).map(item));
-    }
     if(panel==='themePanel')applyTheme(plan.theme);
-    $('overlay').hidden=false;$('closePanel').focus();
+    $('overlay').hidden=false;operatorTools.open(panel);$('closePanel').focus();
   }
   function rebuildViewOnly(){
     const today=S.dailyEvents(plan,new Date());
@@ -366,7 +383,7 @@
   $('editSong').onsubmit=async e=>{
     e.preventDefault();if(armed||busy||editingLocked||!selected)return;
     try{
-      const times=[...new Set(slots.map(t=>S.timeValue(t.value.trim())).filter(Boolean))];
+      const times=slots.map(t=>S.timeValue(t.value.trim()));
       const from=$('fromDate').value,to=$('toDate').value,group=$('group').value.trim(),repeats=Number($('repeat').value);
       if(from&&to&&from>to)throw Error('From must be on or before Until.');
       if(!group||!Number.isInteger(repeats)||repeats<1||repeats>5)throw Error('Enter a group and a repeat count from 1 through 5.');
@@ -406,7 +423,7 @@
         const key=filename(file.name),prior=media.get(key);
         const info=savedAudio.get(key),knownModified=prior&&prior.lastModified!=null?prior.lastModified:info&&info.modified;
         if(ambiguous.has(key)||(prior&&(prior.size!==file.size||(knownModified!=null&&knownModified!==file.lastModified)))){ambiguous.add(key);media.delete(key);continue;}
-        media.set(key,file);accepted.push([key,file]);linked++;
+        restored.delete(key);media.set(key,file);accepted.push([key,file]);linked++;
         if(!songs.some(s=>filename(s.path)===key))songs.push({...starterSong(),path:file.name});
       }
       for(let i=firstNew;i<songs.length;i+=6){
@@ -459,6 +476,8 @@
       const option=document.createElement('option');option.value=id;option.textContent=name+(id===dbId?' (open)':'');return option;
     }));
     $('databaseList').value=dbId;
+    $('linkHint').textContent=selected?'Selected song: '+selected.path:'Select a song in the playlist first.';
+    $('linkSelected').disabled=armed||busy||!selected||selected.path===starter||OperatorTools.randomSong(selected);
     $('dbMessage').textContent=armed?'Stop the schedule before changing databases.':'';
   }
   async function databaseAction(action){
@@ -495,6 +514,18 @@
     const entry=await ChurchStore.get(catalog,'entries',id);if(!entry)throw Error('This database is unavailable.');
     await switchDatabase(entry);
   });
+  $('linkSelected').onchange=e=>{
+    const file=e.target.files[0],song=selected;e.target.value='';if(!file||!song)return;
+    databaseAction(async()=>{
+      if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))throw Error('Choose an MP3 recording.');
+      const key='path:'+song.path.replace(/\\/g,'/').toLowerCase();
+      if($('rememberAudio').checked){
+        savedAudio.set(key,await ChurchStore.copyAudio(db,key,file));
+      }
+      restored.delete(key);media.set(key,file);prepareManual();$('dbMessage').textContent='Recording linked to '+song.path+
+        ($('rememberAudio').checked?' and kept for restart.':' for this session.');
+    });
+  };
   $('exportDb').onclick=()=>databaseAction(async()=>{
     const blob=await ChurchDatabase.exportFile(plan),url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=(plan.name.replace(/[^a-z0-9 ._-]/gi,'_')||'Carillon')+'.db';
@@ -513,21 +544,76 @@
   }
   $('resumeSchedule').onclick=()=>$('arm').click();
   $('rememberAudio').onchange=()=>localStorage.setItem('carillon.copy.'+dbId,$('rememberAudio').checked?'on':'off');
+  const restored=new Set();
   async function restoreFile(key){
     if(media.has(key)||!savedAudio.has(key))return;
     const file=await read('profile',['audio',key]);
-    if(file instanceof Blob)media.set(key,file);
+    if(file instanceof Blob){
+      if(media.has(key))return;
+      media.set(key,file);restored.add(key);
+      if(restored.size>8){
+        for(const old of restored){
+          if(old===key||selected&&old===manualKey(selected))continue;
+          restored.delete(old);media.delete(old);break;
+        }
+      }
+    }
     else savedAudio.delete(key);
+  }
+  const poolPrefix=folder=>'pool:'+JSON.stringify(String(folder||'').replace(/\\/g,'/').toLowerCase())+':';
+  function poolKeys(folder){
+    if(!folder)return [];
+    const prefix=poolPrefix(folder);
+    return [...new Set([...savedAudio.keys(),...media.keys()])].filter(k=>k.startsWith(prefix));
+  }
+  function playKey(song){
+    if(!OperatorTools.randomSong(song)){
+      const explicit='path:'+song.path.replace(/\\/g,'/').toLowerCase();
+      return savedAudio.has(explicit)||media.has(explicit)?explicit:filename(song.path);
+    }
+    const row=OperatorTools.activeSlot(plan,new Date()),keys=poolKeys(row&&row.folder);
+    return keys[Math.floor(Math.random()*keys.length)];
+  }
+  let preparedKey=null;
+  function manualKey(song){return OperatorTools.randomSong(song)?preparedKey:playKey(song);}
+  function recordingTitle(song,key){
+    if(!OperatorTools.randomSong(song))return title(song.path);
+    const info=savedAudio.get(key)||media.get(key);return info?title(info.name):title(song.path);
   }
   async function prepareManual(){
     const song=selected;if(!song)return;
-    const key=filename(song.path);
+    const key=preparedKey=playKey(song);
     if(!media.has(key)&&savedAudio.has(key)){
       controls();
       try{await restoreFile(key);}catch(e){status('Saved MP3 unavailable. Select it again using Add files.');savedAudio.delete(key);}
       controls();
     }
   }
+  const operatorTools=OperatorTools.init({
+    plan:()=>plan, save, starter:starterSong, poolKeys,
+    available(song){
+      if(song.path===starter&&song.custom)return true;
+      const key=playKey(song);return !!key&&!ambiguous.has(key)&&!conflictingPaths.has(key)&&(media.has(key)||savedAudio.has(key));
+    },
+    async edit(action){
+      if(armed||busy||editingLocked)throw Error('Stop playback and the schedule before editing.');
+      if(!canLeave())return;
+      try{editingLocked=true;controls();return await action();}
+      finally{editingLocked=false;prepareManual();controls();}
+    },
+    async addPool(folder,files){
+      let count=0,kept=0;
+      for(const file of files){
+        if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))continue;
+        const key=poolPrefix(folder)+filename(file.name);restored.delete(key);media.set(key,file);count++;
+        if($('rememberAudio').checked){
+          try{savedAudio.set(key,await ChurchStore.copyAudio(db,key,file));kept++;}
+          catch(e){return count+' added, '+kept+' kept for restart. Local copying stopped: '+e.message;}
+        }
+      }
+      return count+' recordings added, '+kept+' kept for restart.';
+    }
+  });
   async function init(){
     if(!checkMode){
       catalog=await ChurchStore.open('carillon-web-directory-v1',true);
@@ -554,8 +640,14 @@
       status('Saved results from the last check. This window is stopped.');
     }
     render();
-    const req=db.transaction('history').objectStore('history').getAll();
-    req.onsuccess=()=>$('log').replaceChildren(...req.result.reverse().map(item));
+    const logStore=db.transaction('history','readwrite').objectStore('history');
+    logStore.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));
+    const req=logStore.openCursor(null,'prev'),recent=[];
+    req.onsuccess=()=>{
+      const cursor=req.result;
+      if(cursor&&recent.length<60){recent.push(item(cursor.value));cursor.continue();}
+      else $('log').replaceChildren(...recent);
+    };
     if(!('serviceWorker' in navigator))throw Error('Offline mode unavailable.');
     await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
     const channel=new MessageChannel();channel.port1.onmessage=e=>{checkReady=e.data.ready;controls();$('offline').textContent=e.data.ready?'Ready to open offline on this device.':'Offline setup incomplete.';};reg.active.postMessage('check',[channel.port2]);
