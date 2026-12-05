@@ -1,13 +1,13 @@
 'use strict';
 var base = self.registration.scope;
 var prefix = 'carillon-church-web:' + base + ':';
-var name = prefix + '8';
+var name = prefix + '9';
 var page = new URL('index.html', base).href;
 var chime = new URL('test-chime.mp3', base).href;
 var manifest = new URL('manifest.webmanifest', base).href;
 var script = new URL('app.js', base).href;
 var css = new URL('style.css', base).href;
-var files = [page, chime, manifest, script, css].concat(['schedule.js','overnight.js','icon-192.png','overnight.html','playlist.html','database.html','library-store.js','database.js','schema.sql','sql-asm.js','clock-face.webp','clock.js','calendar.js','operator-tools.js','report.js','administration.js','system.html','administration.html','v9-editor.js'].map(function(file){return new URL(file,base).href;}));
+var files = [page, chime, manifest, script, css].concat(['schedule.js','overnight.js','icon-192.png','overnight.html','playlist.html','database.html','library-store.js','database.js','schema.sql','sql-asm.js','clock-face.webp','clock.js','calendar.js','operator-tools.js','report.js','administration.js','system.html','administration.html','v9-editor.js','song-scroll.js','songs.html'].map(function(file){return new URL(file,base).href;}));
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(name).then(function(cache){
     return cache.addAll(files.map(function(url){return new Request(url,{cache:"reload"});}));
@@ -22,7 +22,7 @@ self.addEventListener('message', function (event) {
   if (event.data !== 'check' || !event.ports[0]) return;
   event.waitUntil(caches.open(name).then(function (cache) {
     return Promise.all(files.map(function(url){return cache.match(url);}));
-  }).then(function (assets) { event.ports[0].postMessage({v9Admin: true, systemTabs: true, operator: true, database: true, playlist: true, overnight: true, ready: assets.every(function (item) { return !!item; })}); }));
+  }).then(function (assets) { event.ports[0].postMessage({songScroll: true, v9Admin: true, systemTabs: true, operator: true, database: true, playlist: true, overnight: true, ready: assets.every(function (item) { return !!item; })}); }));
 });
 self.addEventListener('fetch', function (event) {
   var req = event.request, url = req.url;

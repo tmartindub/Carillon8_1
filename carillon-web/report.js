@@ -39,7 +39,6 @@ const SystemReport = (() => {
     section('Audio library and storage');
     row('Playlist',catalog.length+' entries, '+missing.length+' missing recordings');
     row('Saved recordings on this device',state.storedCount+' ('+bytes(state.storedBytes)+')');
-    row('Keep newly added MP3s for restart',on(state.keep));
     row('Browser storage used / estimated quota',bytes(storage?.usage)+' / '+bytes(storage?.quota));
     const measured=plan.songs.filter(s=>Number.isFinite(s.seconds));
     row('Known playlist duration',length(measured.reduce((sum,s)=>sum+s.seconds,0))+' across '+measured.length+' measured entries');

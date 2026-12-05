@@ -154,7 +154,7 @@
       fragment.append(box);
     }
     if(!list.length)fragment.append(item($('search').value?'No matching songs.':'Use Add files to choose songs.'));
-    $('songs').replaceChildren(fragment);
+    $('songGroups').replaceChildren(fragment);
     $('libraryCount').textContent=plan.songs.length+(plan.songs.length===1?' song':' songs');
   }
   function render(){
@@ -182,7 +182,6 @@
     for(const id of ['deleteSong','cancelEdit','saveSong'])$(id).disabled=locked||!selected;
     $('theme').disabled=locked;
     $('resumeSchedule').disabled=locked;
-    $('rememberAudio').disabled=locked;
     for(const el of $('databasePanel').querySelectorAll('input,button,select'))el.disabled=locked;
     $('linkSelected').disabled=locked||!selected||selected.path===starter||OperatorTools.randomSong(selected);
     const key=selected&&manualKey(selected);
@@ -420,42 +419,46 @@
     }
   });
   $('addFiles').onclick=()=>{if(canLeave())$('files').click();};
+  async function keepRecording(key,file){
+    const info=await ChurchStore.copyAudio(db,key,file);
+    savedAudio.set(key,info);
+    // Future playback reads the saved bytes, including after the source drive is removed.
+    restored.delete(key);media.delete(key);
+  }
+  function copyFailure(file,error){
+    const reason=error.name==='QuotaExceededError'?'iPad storage is full':error.message;
+    return 'Could not save '+file.name+' ('+reason+'). Add the remaining files again after resolving this.';
+  }
   $('files').onchange=async e=>{
-    const files=Array.from(e.target.files);e.target.value='';if(armed||busy||editingLocked||!files.length)return;
-    const songs=plan.songs.slice(),firstNew=songs.length,accepted=[];let linked=0;
+    const files=Array.from(e.target.files).filter(f=>f.size&&f.name.toLowerCase().endsWith('.mp3'));
+    e.target.value='';if(armed||busy||editingLocked||!files.length)return;
+    const songs=plan.songs.slice(),known=new Set(songs.map(s=>filename(s.path))),added=[];
+    let saved=0,failure='';
     try{
       editingLocked=true;controls();
       for(const file of files){
-        if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))continue;
-        const key=filename(file.name),prior=media.get(key);
-        const info=savedAudio.get(key),knownModified=prior&&prior.lastModified!=null?prior.lastModified:info&&info.modified;
-        if(ambiguous.has(key)||(prior&&(prior.size!==file.size||(knownModified!=null&&knownModified!==file.lastModified)))){ambiguous.add(key);media.delete(key);continue;}
-        restored.delete(key);media.set(key,file);accepted.push([key,file]);linked++;
-        if(!songs.some(s=>filename(s.path)===key))songs.push({...starterSong(),path:file.name});
-      }
-      for(let i=firstNew;i<songs.length;i+=6){
-        await Promise.all(songs.slice(i,i+6).map(async song=>{
-          const file=media.get(filename(song.path));if(file)song.seconds=await readLength(file);
-        }));
-      }
-      if(songs.length!==firstNew){await save({...plan,songs});selected=songs[firstNew];fillEditor();renderSongs();}
-      let saved=0,failure='';
-      if($('rememberAudio').checked){
-        for(const [key,file] of accepted){
-          try{
-            const old=savedAudio.get(key);
-            if(!old||old.size!==file.size||old.modified!==file.lastModified){
-              status('Saving MP3 '+(saved+1)+' of '+accepted.length+' on this iPad…');
-              savedAudio.set(key,await ChurchStore.copyAudio(db,key,file));
-            }
-            saved++;
-          }catch(e){
-            failure=' Local copying stopped: '+(e.name==='QuotaExceededError'?'device storage is full.':e.message);break;
-          }
+        const key=filename(file.name),old=savedAudio.get(key);
+        if(ambiguous.has(key)||(old&&(old.size!==file.size||old.modified!==file.lastModified))){
+          ambiguous.add(key);continue;
+        }
+        if(!old){
+          status('Saving MP3 '+(saved+1)+' of '+files.length+' on this iPad…');
+          try{await keepRecording(key,file);}catch(error){failure=copyFailure(file,error);break;}
+        }
+        saved++;
+        if(!known.has(key)){
+          const song={...starterSong(),path:file.name};
+          songs.push(song);known.add(key);added.push({song,file});
         }
       }
-      status(linked+' MP3 recording(s) available for this session. '+saved+' kept for restart.'+failure+(ambiguous.size?' Duplicate filenames need distinct names.':''));
-    }catch(e){status(e.message);}finally{editingLocked=false;controls();}
+      for(let i=0;i<added.length;i+=6){
+        await Promise.all(added.slice(i,i+6).map(async ({song,file})=>{song.seconds=await readLength(file);}));
+      }
+      if(added.length){await save({...plan,songs});selected=added[0].song;fillEditor();renderSongs();}
+      else prepareManual();
+      status(saved+' kept for restart.'+(failure?' '+failure:'')+
+        (ambiguous.size?' Duplicate filenames can be linked individually in Database.':''));
+    }catch(error){status(error.message);}finally{editingLocked=false;controls();}
   };
   $('runCheck').onclick=async()=>{
     if(armed||startingCheck||!checkReady)return;
@@ -544,11 +547,8 @@
     databaseAction(async()=>{
       if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))throw Error('Choose an MP3 recording.');
       const key='path:'+song.path.replace(/\\/g,'/').toLowerCase();
-      if($('rememberAudio').checked){
-        savedAudio.set(key,await ChurchStore.copyAudio(db,key,file));
-      }
-      restored.delete(key);media.set(key,file);prepareManual();$('dbMessage').textContent='Recording linked to '+song.path+
-        ($('rememberAudio').checked?' and kept for restart.':' for this session.');
+      try{await keepRecording(key,file);}catch(error){throw Error(copyFailure(file,error));}
+      prepareManual();$('dbMessage').textContent='Recording linked to '+song.path+' and kept for restart.';
     });
   };
   $('exportDb').onclick=()=>databaseAction(async()=>{
@@ -568,7 +568,6 @@
     resumeHint();
   }
   $('resumeSchedule').onclick=()=>$('arm').click();
-  $('rememberAudio').onchange=()=>localStorage.setItem('carillon.copy.'+dbId,$('rememberAudio').checked?'on':'off');
   const restored=new Set();
   async function restoreFile(key){
     if(media.has(key)||!savedAudio.has(key))return;
@@ -637,7 +636,7 @@
           status:savedAudio.has(key)?'Saved on device':'Session only'})));
       }
       return {plan,now,openedAt,armed,revision,activeFolder,collections,player:$('playerTitle').textContent,
-        offline:$('offline').textContent,keep:$('rememberAudio').checked,muted:player.muted,
+        offline:$('offline').textContent,muted:player.muted,
         volume:$('volume').hidden?'iPad hardware control':Math.round(player.volume*100)+'%',
         storedCount:savedAudio.size,storedBytes:Array.from(savedAudio.values()).reduce((n,f)=>n+f.size,0),
         recording(song){
@@ -659,16 +658,13 @@
       finally{editingLocked=false;prepareManual();controls();}
     },
     async addPool(folder,files){
-      let count=0,kept=0;
+      let kept=0;
       for(const file of files){
         if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))continue;
-        const key=poolPrefix(folder)+filename(file.name);restored.delete(key);media.set(key,file);count++;
-        if($('rememberAudio').checked){
-          try{savedAudio.set(key,await ChurchStore.copyAudio(db,key,file));kept++;}
-          catch(e){return count+' added, '+kept+' kept for restart. Local copying stopped: '+e.message;}
-        }
+        try{await keepRecording(poolPrefix(folder)+filename(file.name),file);kept++;}
+        catch(error){return kept+' kept for restart. '+copyFailure(file,error);}
       }
-      return count+' recordings added, '+kept+' kept for restart.';
+      return kept+' kept for restart.';
     }
   });
   const admin=Administration.init({showPanel,prepareFontCheck:operatorTools.prepareFontCheck,plan:()=>plan,save,canEdit:()=>!armed&&!busy&&!editingLocked&&canLeave()});
@@ -680,7 +676,6 @@
     db=await ChurchStore.open(checkMode?'carillon-web-overnight-v1':dbId);
     if(!checkMode){
       (await ChurchStore.info(db)).forEach(info=>savedAudio.set(info.key,info));
-      $('rememberAudio').checked=localStorage.getItem('carillon.copy.'+dbId)!=='off';
       resumeHint();
     }
     const stored=await read('profile','current');if(stored){plan=stored.plan;revision=stored.revision;}
