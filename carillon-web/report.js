@@ -98,7 +98,7 @@ const SystemReport = (() => {
   function init(api){
     let generation=0,currentFile=null;
     function ready(file){
-      currentFile=file;$('saveReport').disabled=!file;
+      currentFile=file;$('saveReport').disabled=$('htmlReport').disabled=!file;
       let share=false;
       try{share=!!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){}
       $('shareReport').hidden=!share;
@@ -117,10 +117,16 @@ const SystemReport = (() => {
       }catch(error){if(serial===generation)$('reportText').textContent='Could not prepare report. '+error.message;}
     }
     $('refreshReport').onclick=refresh;
-    $('saveReport').onclick=()=>{
+    function download(blob,filename){
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    $('saveReport').onclick=()=>{if(currentFile)download(currentFile,currentFile.name);};
+    $('htmlReport').onclick=()=>{
       if(!currentFile)return;
-      const url=URL.createObjectURL(currentFile),a=document.createElement('a');
-      a.href=url;a.download=currentFile.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      const pre=document.createElement('pre');pre.textContent=$('reportText').textContent;
+      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carillon Bells — Full system report</title><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.55 system-ui,sans-serif;max-width:75em;margin:2em auto;padding:1em}</style>'+pre.outerHTML+'</html>';
+      download(new Blob([html],{type:'text/html'}),currentFile.name.replace(/\.txt$/,'.html'));
     };
     $('shareReport').onclick=async()=>{
       if(!currentFile)return;

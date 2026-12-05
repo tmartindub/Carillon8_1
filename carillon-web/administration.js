@@ -1,6 +1,6 @@
 'use strict';
 const Administration = {
-  init({showPanel,plan,save,canEdit}) {
+  init({showPanel,prepareFontCheck,plan,save,canEdit}) {
     const el=id=>document.getElementById(id);
     const tabs=Array.from(el('adminTabs').querySelectorAll('[role=tab]'));
     const sections=tabs.map(tab=>el(tab.getAttribute('aria-controls')));
@@ -42,7 +42,7 @@ const Administration = {
     }
     function select(panel){
       const active=tabs.find(tab=>tab.getAttribute('aria-controls')===panel);
-      el('adminTabs').hidden=!active;
+      el('adminTabs').hidden=!active;el('adminTabs').parentElement.classList.toggle('adminWindow',!!active);
       for(const tab of tabs){
         tab.setAttribute('aria-selected',String(tab===active));tab.tabIndex=tab===active?0:-1;
       }
@@ -55,6 +55,7 @@ const Administration = {
       return active;
     }
     function checkFit(){
+      prepareFontCheck();
       const dialog=el('adminTabs').parentElement;
       const candidateFont=candidate(),original=plan().font,originalScroll=dialog.scrollTop;
       const failures=[];
@@ -64,7 +65,9 @@ const Administration = {
         if(document.documentElement.scrollWidth>document.documentElement.clientWidth+2)failures.push('Playlist');
         for(const [i,section] of sections.entries()){
           sections.forEach(s=>s.hidden=s!==section);
-          if(dialog.scrollWidth>dialog.clientWidth+2)failures.push(tabs[i].textContent);
+          const clipped=Array.from(section.querySelectorAll('button,th,label,input[type=text]')).find(e=>
+            e.clientWidth>0&&e.scrollWidth>e.clientWidth+3);
+          if(dialog.scrollWidth>dialog.clientWidth+2||clipped)failures.push(tabs[i].textContent+(clipped?' ('+(clipped.getAttribute('aria-label')||clipped.textContent.trim()||'field')+')':''));
         }
       }finally{
         sections.forEach((s,i)=>s.hidden=!visible[i]);
@@ -91,12 +94,12 @@ const Administration = {
       await edit({font:null},'Default fonts restored.');select('fontsPanel');
     };
     el('customColors').onsubmit=event=>{
-      event.preventDefault();edit({colors:{bg:el('customBg').value,ink:el('customInk').value}},'Custom colors saved.');
+      event.preventDefault();if(![el('customBg').value,el('customInk').value].every(s=>/^#[0-9a-f]{6}$/i.test(s))){result('Enter each color as #RRGGBB.');return;}edit({colors:{bg:el('customBg').value,ink:el('customInk').value}},'Custom colors saved.');
     };
     el('resetColors').onclick=()=>edit({colors:null},'Palette colors restored.');
     function lock(value){
       locked=value;
-      for(const id of ['fontsPanel','customColors','newChurch','specialEditor']){
+      for(const id of ['fontsPanel','customColors']){
         for(const e of el(id).querySelectorAll('input,select,button'))e.disabled=locked;
       }
       el('applyFont').disabled=locked||!checked;

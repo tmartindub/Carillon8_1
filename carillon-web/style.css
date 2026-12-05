@@ -521,3 +521,33 @@ a {
 #systemCalendar {border-top:1px solid var(--line);margin-top:.9rem;padding-top:.7rem;}
 #fields,#editSong {min-width:0;}
 #reportsPanel pre {max-height:52vh;overflow:auto;padding:.75rem;background:var(--card);}
+.dialog.adminWindow {width:min(86rem,97vw);max-height:94vh;background:var(--canvas);padding:1rem;}
+.adminWindow [role=tabpanel] {background:var(--surface);padding:1rem;border:1px solid var(--line);min-height:min(45vh,25rem);margin-top:0;}
+.adminWindow #adminTabs {gap:2px;padding:0;border:0;margin-top:.8rem;}
+.adminWindow #adminTabs button {border-radius:4px 4px 0 0;}
+.adminWindow h3 {font-size:1.18rem;margin:.4rem 0 .7rem;}
+.adminColumns,.handColumns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.3rem;}
+.adminWindow .pair {grid-template-columns:repeat(2,minmax(0,1fr));}
+.adminColumns label,.adminWindow #systemFields label {display:block;text-transform:none;font:inherit;letter-spacing:normal;margin:.4rem 0;}
+.adminColumns input,.adminWindow #systemFields input {margin-top:.2rem;}
+.gridScroll {overflow:auto;max-height:52vh;margin-top:.7rem;}
+.editGrid {width:100%;border-collapse:collapse;text-align:left;}
+.editGrid tr:nth-child(even) {background:var(--card);}
+.editGrid tr.selected {outline:2px solid var(--accent);outline-offset:-2px;}
+.editGrid th,.editGrid td {border:1px solid var(--line);padding:.28rem;}
+.editGrid th {position:sticky;top:0;background:var(--card);z-index:1;}
+.editGrid input[type=text] {min-width:6em;}
+.editGrid input[type=time] {min-width:7.7em;}
+.editGrid input[type=date] {min-width:9em;}
+.adminFooter {display:flex;align-items:center;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;}
+#pendingChanges {margin-right:auto;}
+#sourceReport {white-space:pre-wrap;overflow-wrap:anywhere;}
+#handGallery {display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:.35rem;max-height:55vh;overflow:auto;padding:.2rem;}
+#handGallery button {margin:0;padding:.25rem;font-size:.85em;}
+#handGallery button[aria-pressed=true] {outline:2px solid var(--accent);}
+#handGallery canvas {display:block;margin:auto;width:3.9rem;height:3.9rem;}
+.faceCrop {width:100%;max-width:410px;aspect-ratio:1;position:relative;overflow:hidden;}
+.faceCrop #handPreview {position:absolute;width:270.97%;max-width:none;left:-85.48%;top:-19.35%;}
+@media(max-width:650px){.adminColumns,.handColumns{grid-template-columns:1fr;}.faceCrop{max-width:190px;}}
+#silenceRows input[data-key=label] {min-width:12em;}
+#randomRows input[data-key=folder],#groupRows input[data-key=name] {min-width:12em;}

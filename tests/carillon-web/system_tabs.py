@@ -1,6 +1,7 @@
 """Verify all v9 administration tabs at both iPad orientations, including offline state."""
 import argparse
 import functools
+import re
 import sqlite3
 import tempfile
 import threading
@@ -57,13 +58,34 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(p.locator("#toolsMessage")).to_have_text("Custom colors saved.")
     tab("System")
     p.click("#calcHoly")
-    p.click("#specialEditor button:last-child")
-    expect(p.locator("#toolsMessage")).to_have_text("Calendar silence saved.")
+
     p.fill("#orgName", "St Agnes")
     p.fill("#fallbackFolder", "./Random")
     p.uncheck("#logPlayback")
-    p.click("#newChurch button")
-    expect(p.locator("#state")).to_have_text("Organization saved.")
+    tab("Email / reports")
+    p.fill("#smtp_host","smtp.example.org")
+    p.fill("#email_user","bells@example.org")
+    p.fill("#from_address","bells@example.org")
+    p.fill("#test_recipient","operator@example.org")
+    p.fill("#morning_report_recipients","pastor@example.org;deacon@example.org")
+    p.check("#email_enabled")
+    p.click("#saveAdmin")
+    expect(p.locator("#toolsMessage")).to_have_text("Administration settings saved.")
+    p.click("#testEmail")
+    expect(p.locator("#composeLink")).to_have_attribute("href",re.compile("^mailto:operator%40example.org"))
+    p.click("#testMorning")
+    expect(p.locator("#composeLink")).to_have_attribute("href",re.compile("^mailto:pastor%40example.org,deacon%40example.org"))
+    expect(p.locator("#reportText")).to_contain_text("End of full system report.")
+    with p.expect_download() as html:
+        p.click("#htmlReport")
+    assert "End of full system report." in Path(html.value.path()).read_text()
+    p.fill("#smtp_host","unsaved")
+    p.click("#closePanel")
+    expect(p.locator("#pendingClose")).to_be_visible()
+    p.click("#keepEditing")
+    p.fill("#smtp_host","wrong")
+    p.click("#cancelAdmin")
+    expect(p.locator("#smtp_host")).to_have_value("smtp.example.org")
     p.reload()
     p.click('nav [data-panel="systemPanel"]')
     expect(p.locator("#orgName")).to_have_value("St Agnes")
@@ -101,6 +123,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with sqlite3.connect(target) as db:
         assert db.execute("SELECT LOGGING_STATUS,RAND_SONGS_DIRECTORY,form_bgcolor FROM PL_SETTINGS").fetchone()==(0,"./Random","#eeddbb")
         assert db.execute("SELECT font_family,font_size FROM CarillonWebDisplay").fetchone()==("Verdana",16)
+        assert db.execute("SELECT email_enabled,test_recipient,smtp_host,email_password FROM PL_SETTINGS").fetchone()==(1,"operator@example.org","smtp.example.org",None)
+    p.set_input_files("#analysisFile",str(target))
+    expect(p.locator("#sourceReport")).to_contain_text("SQLite quick check: ok")
+    with p.expect_download() as report:
+        p.click("#saveAnalysis")
+    assert "St Agnes" in Path(report.value.path()).read_text()
     p.set_input_files("#databaseFile", str(target))
     p.click("#useImported")
     expect(p.locator("#overlay")).to_be_hidden()

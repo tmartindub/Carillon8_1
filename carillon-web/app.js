@@ -180,7 +180,7 @@
     $('arm').checked=armed;$('arm').disabled=!db||editingLocked||(!armed&&busy);
     $('fields').disabled=locked||!selected;$('addFiles').disabled=locked;
     for(const id of ['deleteSong','cancelEdit','saveSong'])$(id).disabled=locked||!selected;
-    $('theme').disabled=locked;document.querySelector('#newChurch button').disabled=locked;
+    $('theme').disabled=locked;
     $('resumeSchedule').disabled=locked;
     $('rememberAudio').disabled=locked;
     for(const el of $('databasePanel').querySelectorAll('input,button,select'))el.disabled=locked;
@@ -347,16 +347,17 @@
     for(const [key,value] of Object.entries(palette))document.documentElement.style.setProperty('--'+key,value);
     const colors=plan.colors;
     if(colors){
-      document.documentElement.style.setProperty('--canvas',colors.bg);
+      document.documentElement.style.setProperty('--canvas',colors.bg);document.documentElement.style.setProperty('--surface',colors.bg);
       document.documentElement.style.setProperty('--ink',colors.ink);
     }
     $('customBg').value=colors?.bg||palette.canvas;$('customInk').value=colors?.ink||palette.ink;
   }
   function closePanel(){
+    if(!operatorTools.canClose())return;
     $('overlay').hidden=true;if(modalTrigger)modalTrigger.focus();
   }
   function openPanel(button){
-    modalTrigger=button;
+    operatorTools.begin();modalTrigger=button;
     showPanel(button.dataset.panel,button.textContent);
   }
   function showPanel(panel,label){
@@ -365,10 +366,6 @@
     const tab=admin.select(panel);
     $('panelTitle').textContent=tab?'Administration':label;
     if(panel==='databasePanel')databaseList().catch(e=>$('dbMessage').textContent=e.message);
-    if(panel==='systemPanel'){
-      $('orgName').value=plan.name;$('fallbackFolder').value=plan.fallbackFolder||'';
-      $('logPlayback').checked=plan.logging!==false;
-    }
     if(panel==='schedulePanel')rebuildViewOnly();
     if(panel==='themePanel')applyTheme(plan.theme);
     $('overlay').hidden=false;operatorTools.open(panel);controls();(tab||$('closePanel')).focus();
@@ -385,11 +382,6 @@
     if(!canLeave())return;stop('Stopped');rememberRunning(false);fillEditor();$('operator').hidden=true;$('exited').hidden=false;$('fileMenu').open=false;
   });
   $('return').onclick=()=>{$('operator').hidden=false;$('exited').hidden=true;};
-  $('newChurch').onsubmit=async e=>{
-    e.preventDefault();const name=$('orgName').value.trim();if(!name||!canLeave())return;
-    if(armed||busy||editingLocked)return;
-    try{await save({...plan,name,logging:$('logPlayback').checked,fallbackFolder:$('fallbackFolder').value.trim()});closePanel();status('Organization saved.');}catch(e){status(e.message);}
-  };
   $('theme').onchange=async()=>{
     if(armed||busy||!canLeave()){applyTheme(plan.theme);return;}
     try{await save({...plan,theme:$('theme').value,colors:null});}catch(e){applyTheme(plan.theme);status(e.message);}
@@ -506,9 +498,26 @@
     location.reload();
   }
   async function installPlan(next){
+    if(operatorTools.pending()&&!window.confirm('Discard pending Administration edits and open this database?'))return;
     const id=await ChurchStore.newDatabase(next);
     await switchDatabase({id,name:next.name});
   }
+  $('analyzeDb').onclick=()=>$('analysisFile').click();
+  $('chooseImport').onclick=()=>$('databaseFile').click();
+  $('analysisFile').onchange=e=>{
+    const file=e.target.files[0];e.target.value='';if(!file)return;
+    databaseAction(async()=>{
+      $('sourceReport').textContent='Analyzing '+file.name+'…';
+      try{await ChurchDatabase.load(file,text=>$('sourceReport').textContent=text);}
+      catch(error){$('sourceReport').textContent=file.name+' — '+error.message;}
+    });
+  };
+  $('saveAnalysis').onclick=()=>{
+    const body=$('sourceReport').textContent;
+    if(!body){$('dbMessage').textContent='Analyze a source database first.';return;}
+    const url=URL.createObjectURL(new Blob([body],{type:'text/plain'})),a=document.createElement('a');
+    a.href=url;a.download='Carillon-database-conversion-report.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  };
   $('databaseFile').onchange=e=>{
     const file=e.target.files[0];e.target.value='';if(!file)return;
     databaseAction(async()=>{
@@ -527,6 +536,7 @@
   $('switchDb').onclick=()=>databaseAction(async()=>{
     const id=$('databaseList').value;if(id===dbId){$('dbMessage').textContent='This database is already open.';return;}
     const entry=await ChurchStore.get(catalog,'entries',id);if(!entry)throw Error('This database is unavailable.');
+    if(operatorTools.pending()&&!window.confirm('Discard pending Administration edits and open this database?'))return;
     await switchDatabase(entry);
   });
   $('linkSelected').onchange=e=>{
@@ -661,7 +671,7 @@
       return count+' recordings added, '+kept+' kept for restart.';
     }
   });
-  const admin=Administration.init({showPanel,plan:()=>plan,save,canEdit:()=>!armed&&!busy&&!editingLocked&&canLeave()});
+  const admin=Administration.init({showPanel,prepareFontCheck:operatorTools.prepareFontCheck,plan:()=>plan,save,canEdit:()=>!armed&&!busy&&!editingLocked&&canLeave()});
   async function init(){
     if(!checkMode){
       catalog=await ChurchStore.open('carillon-web-directory-v1',true);
@@ -688,9 +698,10 @@
       status('Saved results from the last check. This window is stopped.');
     }
     render();
-    if(!checkMode&&new URLSearchParams(location.search).get('open')==='system'){
+    const landing=new URLSearchParams(location.search).get('open');
+    if(!checkMode&&['system','reports'].includes(landing)){
       window.history.replaceState(null,'','./');
-      openPanel(document.querySelector('nav [data-panel=systemPanel]'));
+      openPanel(document.querySelector('nav [data-panel='+landing+'Panel]'));
     }
     const logStore=db.transaction('history','readwrite').objectStore('history');
     logStore.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));

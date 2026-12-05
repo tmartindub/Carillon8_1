@@ -36,9 +36,10 @@ const ChurchDatabase = (() => {
     }
     return windows;
   }
+  const mailFields=['smtp_host','smtp_port','email_user','from_address','email_enabled','email_recipients','test_recipient','morning_report_recipients'];
   function readV9(db) {
     const specialFields=['ash_wed_begin','ash_wed_end','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
-    const settings=rows(db,'SELECT ORGANIZATION_NAME AS name,LOGGING_STATUS,RAND_SONGS_DIRECTORY,form_bgcolor,form_fontcolor,silence_enabled,'+specialFields.join(',')+' FROM PL_SETTINGS WHERE settings_id=1');
+    const settings=rows(db,'SELECT ORGANIZATION_NAME AS name,LOGGING_STATUS,RAND_SONGS_DIRECTORY,form_bgcolor,form_fontcolor,silence_enabled,'+[...specialFields,...mailFields].join(',')+' FROM PL_SETTINGS WHERE settings_id=1');
     if(settings.length!==1) throw Error('Expected one v9 organization settings row.');
     const s=settings[0];
     const windows=specialWindows(s);
@@ -56,7 +57,8 @@ const ChurchDatabase = (() => {
     const rotation=rows(db,'SELECT slot_no AS slot,rand_music_dir AS folder,frm_date AS start,to_date AS end FROM PL_RAND_DIR_ROTATION ORDER BY slot_no');
     const prefs=rows(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='CarillonWebDisplay'").length
       ? rows(db,'SELECT * FROM CarillonWebDisplay LIMIT 1')[0] : null;
-    return {logging:!!Number(s.LOGGING_STATUS),fallbackFolder:s.RAND_SONGS_DIRECTORY||'',
+    const mail={};for(const key of mailFields){mail[key]=s[key];delete s[key];}
+    return {mail,logging:!!Number(s.LOGGING_STATUS),fallbackFolder:s.RAND_SONGS_DIRECTORY||'',
       colors:/^#[0-9a-f]{6}$/i.test(s.form_bgcolor)&&/^#[0-9a-f]{6}$/i.test(s.form_fontcolor)?{bg:s.form_bgcolor,ink:s.form_fontcolor}:null,
       font:prefs&&prefs.font_family?{family:prefs.font_family,size:prefs.font_size}:null,theme:prefs&&prefs.theme||'',handStyle:Number(prefs&&prefs.hand_style)||0,name:String(s.name||'').trim()||'Carillon Bells',songs,rules,windows,groups,rotation,special:s,playlistVersion:1};
   }
@@ -77,12 +79,31 @@ const ChurchDatabase = (() => {
     }).catch(e=>{engine=null;throw e;});
     return engine;
   }
-  async function load(file){
+  async function load(file,onAnalysis){
     const header=new Uint8Array(await file.slice(0,16).arrayBuffer());
     if(String.fromCharCode(...header)!=='SQLite format 3\0')throw Error('Choose the unzipped carillon.db SQLite file.');
     const SQL=await sqlite(),database=new SQL.Database(new Uint8Array(await file.arrayBuffer()));
     try{
       database.run('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;');
+      if(onAnalysis){
+        const tables=rows(database,"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").map(r=>r.name);
+        const integrity=rows(database,'PRAGMA quick_check(1)')[0]?.quick_check;
+        const summary=['Carillon database analysis',file.name, file.size+' bytes','SQLite quick check: '+integrity,'Tables: '+tables.join(', ')];
+        try{
+          const plan=readV9(database),counts=new Map();
+          for(const song of plan.songs){const name=BellSchedule.title(song.path).toLowerCase();if(!counts.has(name))counts.set(name,new Set());counts.get(name).add(song.path);}
+          summary.push('Organization: '+plan.name,'Playlist entries: '+plan.songs.length,'Configured play times: '+plan.songs.reduce((n,s)=>n+s.times.filter(Boolean).length,0),
+            'Seasonal groups: '+plan.groups.length,'Random slots: '+plan.rotation.length,'Weekly silence windows: '+plan.rules.length,
+            'Names used by multiple paths: '+Array.from(counts.values()).filter(p=>p.size>1).length,'Compatible with the web schedule importer.');
+        }catch(error){summary.push('Import compatibility: '+error.message);}
+        const rowBased=rows(database,'PRAGMA table_info(PL_RAND_DIR_ROTATION)').some(c=>c.name.toLowerCase()==='slot_no');
+        summary.push('Directory schema: '+(rowBased?'Row-based rotation':'Legacy wide or missing'),'','Database schema');
+        for(const object of rows(database,"SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END,name COLLATE NOCASE")){
+          summary.push('',object.type.toUpperCase()+' '+object.name+(object.type==='index'||object.type==='trigger'?' on '+object.tbl_name:''),
+            object.sql||'Created automatically by SQLite. See the table definition.');
+        }
+        onAnalysis(summary.join('\n'));return;
+      }
       const data=readV9(database);
       if(data.songs.some(s=>typeof s.path!=='string'||!s.path.trim()||typeof s.playlist!=='string'))throw Error('Invalid playlist row.');
       return data;
@@ -97,6 +118,8 @@ const ChurchDatabase = (() => {
     try{
       database.run(schema);
       database.run('BEGIN');
+      if(plan.mail)database.run('UPDATE PL_SETTINGS SET '+mailFields.map(k=>k+'=?').join(',')+' WHERE settings_id=1',
+        mailFields.map(k=>plan.mail[k]??(k==='email_enabled'?0:null)));
       const s=plan.special||{};
       const cols=['silence_enabled','ash_wed_begin','ash_wed_end','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
       database.run('UPDATE PL_SETTINGS SET ORGANIZATION_NAME=?,'+cols.map(c=>c+'=?').join(',')+' WHERE settings_id=1',[plan.name,...cols.map(c=>s[c]??(c==='silence_enabled'?0:null))]);

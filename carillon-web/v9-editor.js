@@ -1,0 +1,241 @@
+'use strict';
+const V9Editor=(()=>{
+  const $=id=>document.getElementById(id);
+  const grids={groupsPanel:'groupRows',randomPanel:'randomRows',silencePanel:'silenceRows'};
+  const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const dates=['ash_wed_begin','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
+  const mailKeys=['smtp_host','smtp_port','email_user','from_address','email_recipients','test_recipient','morning_report_recipients'];
+  const editable=['systemPanel','reportsPanel','handsPanel',...Object.keys(grids)];
+  function cell(row,child){const td=row.insertCell();if(typeof child==='string')td.textContent=child;else td.append(child);}
+  function field(row,key,label,type,value){
+    const input=document.createElement('input');
+    input.type=type;input.dataset.key=key;input.setAttribute('aria-label',label);
+    if(type==='checkbox')input.checked=!!value;
+    else{if(type==='time')input.step=1;input.value=value??'';}
+    cell(row,input);return input;
+  }
+  function val(row,key){const e=row.querySelector('[data-key="'+key+'"]');return e.type==='checkbox'?e.checked:e.value.trim();}
+  function addressList(raw){
+    const entries=String(raw||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean);
+    if(entries.some(x=>!/^([^\s@<>?,;&:#]+)@([^\s@<>?,;&:#]+)\.[^\s@<>?,;&:#]+$/.test(x)))throw Error('Use complete email addresses separated by commas or semicolons.');
+    return entries;
+  }
+  function monthDay(date){return date?ChurchDatabase.dateValue(date).slice(5).replace('-','/'):'';}
+  function annual(raw){
+    if(!raw)return null;
+    const match=/^(\d{1,2})\/(\d{1,2})$/.exec(raw);
+    if(!match)throw Error('Enter seasonal dates as month/day, such as 12/25.');
+    return ChurchDatabase.dateValue('2000-'+match[1]+'-'+match[2]);
+  }
+  function init(api,refreshReport){
+    const dirty=new Set(),loaded=new Set(),pendingFiles=new Map(),selection=new Map();
+    let active='',style=0,locked=false,browseRow=null;
+    const message=text=>{$('toolsMessage').textContent=text;$('toolsMessage').hidden=!text;};
+    function mark(panel){dirty.add(panel);$('pendingChanges').textContent='Changes remain pending until Save.';}
+    function begin(){
+      dirty.clear();loaded.clear();selection.clear();pendingFiles.clear();$('pendingChanges').textContent='';
+      $('pendingClose').hidden=true;$('composeLink').hidden=true;$('composeInfo').textContent='';$('reportPreview').open=false;
+    }
+    function pick(row){
+      const body=row.parentElement;
+      for(const r of body.rows)r.classList.toggle('selected',r===row);
+      selection.set(body.id,row);
+      if(body.id==='randomRows'){
+        const folder=val(row,'folder'),files=pendingFiles.get(row);
+        $('poolCount').textContent=api.poolKeys(folder).length+' linked MP3s'+(files?' · '+files.length+' selected for Save':'');
+      }
+    }
+    function addRow(body){const row=body.insertRow();row.onclick=row.onfocusin=()=>pick(row);return row;}
+    function groupRow(g={}){
+      const row=addRow($('groupRows'));row.originalName=g.name||'';
+      field(row,'name','Group','text',g.name);field(row,'start','Group start date','date',ChurchDatabase.dateValue(g.start));
+      field(row,'end','Group end date','date',ChurchDatabase.dateValue(g.end));field(row,'time','Group play time','time',BellSchedule.timeValue(g.time));
+      return row;
+    }
+    function randomRow(i,r){
+      const row=addRow($('randomRows'));row.dataset.slot=i;cell(row,String(i));
+      field(row,'folder','Music directory '+i,'text',r.folder).maxLength=150;
+      const button=document.createElement('button');button.textContent='Browse…';
+      button.onclick=()=>{browseRow=row;$('poolFiles').click();};cell(row,button);
+      field(row,'start','From month/day','text',monthDay(r.start));field(row,'end','Until month/day','text',monthDay(r.end));
+    }
+    function ruleRow(id,r={}){
+      const row=addRow($('silenceRows'));row.ruleId=id;cell(row,String(id));
+      field(row,'enabled','Window enabled','checkbox',r.enabled??!!r.start);
+      field(row,'label','Purpose','text',r.label??'Silence Window '+id);
+      for(const k of ['start','end'])field(row,k,k,'time',BellSchedule.timeValue(r[k]));
+      weekdays.forEach((day,i)=>field(row,day,day,'checkbox',r.days?.[i]));
+    }
+    function load(panel){
+      const plan=api.plan();
+      if(panel==='systemPanel'){
+        $('orgName').value=plan.name;$('fallbackFolder').value=plan.fallbackFolder||'';$('logPlayback').checked=plan.logging!==false;
+        const s=plan.special||{};$('specialOn').checked=!!Number(s.silence_enabled);
+        for(const id of dates)$(id).value=id.endsWith('time')?BellSchedule.timeValue(s[id]):ChurchDatabase.dateValue(s[id]);
+      }
+      if(panel==='reportsPanel'){
+        const mail=plan.mail||{};for(const k of mailKeys)$(k).value=mail[k]??(k==='smtp_port'?'587':'');
+        $('email_enabled').checked=!!Number(mail.email_enabled);
+      }
+      if(panel==='handsPanel'){style=plan.handStyle||0;drawHands();}
+      const body=$(grids[panel]);if(!body)return;
+      body.replaceChildren();
+      if(panel==='groupsPanel')for(const g of plan.groups||[])groupRow(g);
+      if(panel==='randomPanel')for(let i=1;i<=7;i++)randomRow(i,(plan.rotation||[]).find(r=>r.slot===i)||{folder:i===1?plan.fallbackFolder:''});
+      if(panel==='silencePanel'){
+        const rules=new Map(plan.rules.map((r,i)=>[r.id||i+1,r]));
+        const ids=new Set([...Array.from({length:12},(_,i)=>i+1),...rules.keys()]);
+        for(const id of [...ids].sort((a,b)=>a-b))ruleRow(id,rules.get(id));
+      }
+      if(body.rows.length)pick(body.rows[0]);
+    }
+    function collect(){
+      const plan=api.plan(),next={...plan};
+      if(dirty.has('systemPanel')){
+        next.name=$('orgName').value.trim();if(!next.name)throw Error('Enter an organization name.');
+        next.logging=$('logPlayback').checked;next.fallbackFolder=$('fallbackFolder').value.trim();
+        const s={...plan.special,silence_enabled:Number($('specialOn').checked)};
+        for(const k of dates)s[k]=$(k).value;
+        if(s.holy_thu_begin&&s.holy_sat_end&&s.holy_thu_begin>s.holy_sat_end)throw Error('Holy Thursday must precede Holy Saturday.');
+        const funeral=dates.filter(k=>k.startsWith('other_')).map(k=>s[k]);
+        if(funeral.some(Boolean)&&(!funeral.every(Boolean)||funeral[0]+'T'+funeral[2]>=funeral[1]+'T'+funeral[3]))throw Error('Enter a complete funeral period with the end after its start.');
+        s.ash_wed_end=s.ash_wed_begin;next.special=s;next.windows=ChurchDatabase.specialWindows(s);
+      }
+      if(dirty.has('reportsPanel')){
+        const m={email_enabled:Number($('email_enabled').checked)};
+        for(const k of mailKeys)m[k]=$(k).value.trim();
+        if(m.smtp_port&&(!/^\d+$/.test(m.smtp_port)||Number(m.smtp_port)<1||Number(m.smtp_port)>65535))throw Error('SMTP port must be between 1 and 65535.');
+        for(const k of ['email_recipients','test_recipient','morning_report_recipients'])addressList(m[k]);
+        next.mail=m;
+      }
+      if(dirty.has('groupsPanel')){
+        const groups=[],names=new Set(),renamed=new Map();
+        for(const row of $('groupRows').rows){
+          const name=val(row,'name'),start=val(row,'start'),end=val(row,'end'),time=BellSchedule.timeValue(val(row,'time'));
+          if(!name||names.has(name.toLowerCase()))throw Error('Each group needs a unique name.');
+          if(start&&end&&end<start)throw Error('Group end date must follow its start.');
+          names.add(name.toLowerCase());groups.push({name,start,end,time});
+          if(row.originalName&&row.originalName!==name)renamed.set(row.originalName.toLowerCase(),name);
+        }
+        next.groups=groups;next.songs=plan.songs.map(s=>renamed.has(s.group.toLowerCase())?{...s,group:renamed.get(s.group.toLowerCase())}:s);
+        next.songs=ChurchCalendar.sync(next).songs;
+      }
+      if(dirty.has('randomPanel'))next.rotation=Array.from($('randomRows').rows,row=>{
+        const start=annual(val(row,'start')),end=annual(val(row,'end')),folder=val(row,'folder');
+        if(Number(row.dataset.slot)>1&&Boolean(start)!==Boolean(end))throw Error('Enter both From and Until for a seasonal override.');
+        if(pendingFiles.has(row)&&!folder)throw Error('Enter a collection name for the selected MP3s.');
+        return {slot:Number(row.dataset.slot),folder,start,end};
+      });
+      if(dirty.has('silencePanel'))next.rules=Array.from($('silenceRows').rows,row=>{
+        const start=BellSchedule.timeValue(val(row,'start')),end=BellSchedule.timeValue(val(row,'end')),enabled=val(row,'enabled');
+        if(enabled&&(!start||!end))throw Error('Enabled silence windows need start and end times.');
+        return {id:row.ruleId,label:val(row,'label'),start,end,enabled,days:weekdays.map(d=>val(row,d))};
+      });
+      if(dirty.has('handsPanel'))next.handStyle=style;
+      return next;
+    }
+    async function commit(){
+      if(!dirty.size)return true;
+      try{return await api.edit(async()=>{
+        const next=collect();await api.save(next);
+        const notes=[];
+        for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
+        begin();open(active);message(['Administration settings saved.',...notes].join(' '));return true;
+      });}catch(error){message(error.message);return false;}
+    }
+    $('saveAndClose').onclick=async()=>{if(await commit())$('closePanel').click();};
+    $('discardAndClose').onclick=()=>{begin();$('closePanel').click();};
+    $('keepEditing').onclick=()=>{$('pendingClose').hidden=true;$('saveAdmin').focus();};
+    function canClose(){
+      if(!dirty.size)return true;
+      $('pendingClose').hidden=false;$('keepEditing').focus();return false;
+    }
+    function drawHands(){
+      const time=new Date(2000,0,1,10,10);
+      for(const button of $('handGallery').children)button.setAttribute('aria-pressed',String(Number(button.value)===style));
+      $('handName').textContent=BellClock.names[style];BellClock.draw($('handPreview'),style,time);
+    }
+    BellClock.names.forEach((name,i)=>{
+      const b=document.createElement('button'),canvas=document.createElement('canvas'),span=document.createElement('span');
+      canvas.width=96;canvas.height=96;const c=canvas.getContext('2d');c.fillStyle='#eef3f6';c.beginPath();c.arc(48,48,46,0,2*Math.PI);c.fill();c.fillStyle='black';
+      const buffer=document.createElement('canvas');buffer.width=1680;buffer.height=864;BellClock.draw(buffer,i,new Date(2000,0,1,10,10));
+      c.drawImage(buffer,610,200,460,460,2,2,92,92);buffer.width=buffer.height=0;
+      b.value=i;span.textContent=name;b.append(canvas,span);b.onclick=()=>{style=i;mark('handsPanel');drawHands();};$('handGallery').append(b);
+    });
+    for(const panel of editable){
+      $(panel).addEventListener('input',e=>{if(e.target.closest('#reportPreview'))return;mark(panel);});
+    }
+    $('poolFiles').onchange=e=>{
+      const files=Array.from(e.target.files);e.target.value='';if(!files.length||!browseRow)return;
+      pendingFiles.set(browseRow,files);const name=browseRow.querySelector('[data-key=folder]');
+      if(!name.value.trim())name.value='Slot '+browseRow.dataset.slot;
+      pick(browseRow);mark('randomPanel');
+    };
+    $('addGroup').onclick=()=>{const r=groupRow();r.querySelector('input').focus();pick(r);mark('groupsPanel');};
+    $('deleteGroup').onclick=()=>{
+      const r=selection.get('groupRows');if(!r||!confirm('Delete the selected group? Playlist songs are retained.'))return;
+      r.remove();selection.delete('groupRows');if($('groupRows').rows.length)pick($('groupRows').rows[0]);mark('groupsPanel');
+    };
+    $('clearRule').onclick=()=>{
+      const r=selection.get('silenceRows');if(!r)return;
+      for(const e of r.querySelectorAll('input')){if(e.type==='checkbox')e.checked=false;else e.value=e.dataset.key==='label'?'Silence Window '+r.ruleId:'';}
+      mark('silencePanel');
+    };
+    for(const b of $('gridNav').querySelectorAll('[data-move]'))b.onclick=()=>{
+      const body=$(grids[active]),rows=Array.from(body.rows),i=rows.indexOf(selection.get(body.id));
+      const at={first:0,previous:Math.max(0,i-1),next:Math.min(rows.length-1,i+1),last:rows.length-1}[b.dataset.move];
+      if(rows[at]){pick(rows[at]);rows[at].scrollIntoView({block:'nearest'});}
+    };
+    $('calcGroups').onclick=()=>{
+      const shell={groups:Array.from($('groupRows').rows,r=>({name:val(r,'name')})),songs:[]};
+      ChurchCalendar.recalculateGroups(shell,new Date()).groups.forEach((g,i)=>{
+        if(g.start){const row=$('groupRows').rows[i];row.querySelector('[data-key=start]').value=g.start;row.querySelector('[data-key=end]').value=g.end;}
+      });mark('groupsPanel');
+    };
+    $('clearFuneral').onclick=()=>{for(const k of dates.filter(d=>d.startsWith('other_')))$(k).value='';mark('systemPanel');};
+    $('calcHoly').onclick=()=>{const s=ChurchCalendar.holyDates({},new Date());for(const k of dates)if(s[k])$(k).value=s[k];mark('systemPanel');};
+    $('saveAdmin').onclick=commit;
+    $('cancelAdmin').onclick=()=>{begin();open(active);message('Changes cancelled.');};
+    function openReport(){ $('reportPreview').open=true;refreshReport(); }
+    $('previewReport').onclick=openReport;
+    $('reportPreview').ontoggle=()=>{if($('reportPreview').open)refreshReport();};
+    $('openReportTab').addEventListener('click',()=>setTimeout(openReport,0));
+    async function compose(morning){
+      if(!await commit())return;
+      try{
+        const m=api.plan().mail||{};
+        if(!Number(m.email_enabled))throw Error('Enable email before preparing a test.');
+        const addresses=addressList(m[morning?'morning_report_recipients':'test_recipient']);
+        if(!addresses.length)throw Error('Enter the recipient for this test.');
+        const reportTitle=api.plan().name+(morning?' — Morning Health Report':' — Test Message');
+        const body=morning?'Please see the attached full Carillon Bells system report.':'The Carillon Bells test message was created successfully.';
+        if(morning)openReport();
+        const link=$('composeLink');
+        link.href='mailto:'+addresses.map(encodeURIComponent).join(',')+'?subject='+encodeURIComponent(reportTitle)+'&body='+encodeURIComponent(body);
+        link.hidden=false;$('composeInfo').textContent='To: '+addresses.join(', ')+'. '+(morning?'Save the full report below and attach it in Mail. ':'')+'Review the draft in Mail and tap Send.';
+      }catch(error){$('composeLink').hidden=true;message(error.message);}
+    }
+    $('emailFields').oninput=()=>{$('composeLink').hidden=true;$('composeInfo').textContent='';};
+    $('testEmail').onclick=()=>compose(false);$('testMorning').onclick=()=>compose(true);
+    function lock(value){
+      locked=value;
+      for(const id of ['systemFields','emailFields','groupRows','randomRows','silenceRows','handGallery','gridNav']){
+        for(const e of $(id).querySelectorAll('input,button'))e.disabled=locked||e.id==='smtpPassword';
+      }
+      $('previewReport').disabled=false;
+      for(const id of ['saveAdmin','cancelAdmin','calcGroups','addGenerator'])$(id).disabled=locked;
+    }
+    function prepareFontCheck(){
+      for(const panel of editable)if(!loaded.has(panel)){load(panel);loaded.add(panel);}
+    }
+    function open(panel){
+      active=panel;const isAdmin=!!$('tab-'+panel);
+      $('saveAdmin').hidden=$('cancelAdmin').hidden=!isAdmin;
+      $('gridNav').hidden=!grids[panel];$('addGroup').hidden=$('deleteGroup').hidden=panel!=='groupsPanel';$('clearRule').hidden=panel!=='silencePanel';
+      if(editable.includes(panel)&&!loaded.has(panel)){load(panel);loaded.add(panel);}
+      lock(locked);
+    }
+    return {open,begin,lock,prepareFontCheck,pending:()=>dirty.size>0,canClose};
+  }
+  return {init};
+})();
