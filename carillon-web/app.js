@@ -364,7 +364,7 @@
     document.querySelectorAll('.dialog section').forEach(s=>s.hidden=s.id!==panel);
     const tab=admin.select(panel);
     $('panelTitle').textContent=tab?'Administration':label;
-    if(panel==='databasePanel')databaseList().catch(e=>$('dbMessage').textContent=e.message);
+    if(panel==='databasePanel'){relinkRemaining();databaseList().catch(e=>$('dbMessage').textContent=e.message);}
     if(panel==='schedulePanel')rebuildViewOnly();
     if(panel==='themePanel')applyTheme(plan.theme);
     $('overlay').hidden=false;operatorTools.open(panel);controls();(tab||$('closePanel')).focus();
@@ -490,10 +490,10 @@
     $('linkSelected').disabled=armed||busy||!selected||selected.path===starter||OperatorTools.randomSong(selected);
     $('dbMessage').textContent=armed?'Stop the schedule before changing databases.':'';
   }
-  async function databaseAction(action){
+  async function databaseAction(action,messageId='dbMessage'){
     if(armed||busy||editingLocked||!canLeave())return;
     try{editingLocked=true;controls();await action();}
-    catch(e){$('dbMessage').textContent=e.message;}
+    catch(e){$(messageId).textContent=e.message;}
     finally{editingLocked=false;controls();}
   }
   async function switchDatabase(entry){
@@ -542,13 +542,85 @@
     if(operatorTools.pending()&&!window.confirm('Discard pending Administration edits and open this database?'))return;
     await switchDatabase(entry);
   });
+  function relinkPaths(){
+    return plan.songs.filter(s=>s.path!==starter && !OperatorTools.randomSong(s)).map(s=>s.path);
+  }
+  function recordingAvailable(path){
+    const key=playKey({path});
+    return (savedAudio.has(key)||media.has(key))&&!ambiguous.has(key)&&!conflictingPaths.has(key);
+  }
+  function relinkRemaining(){
+    const missing=relinkPaths().filter(path=>!recordingAvailable(path)),remaining=missing.length;
+    const unique=[...new Set(missing)].sort((a,b)=>a.localeCompare(b));
+    $('relinkMissing').hidden=!remaining;
+    $('relinkMissingSummary').textContent='Show missing recordings ('+unique.length+')';
+    $('relinkMissingPaths').replaceChildren(...unique.map(item));
+    return remaining+' playlist '+(remaining===1?'entry still needs':'entries still need')+' a recording.';
+  }
+  function renderRelinkChoices(choices){
+    const area=$('relinkChoices');
+    area.replaceChildren();area.hidden=!choices.length;
+    if(!choices.length)return;
+    const heading=document.createElement('p');
+    heading.textContent='Check these matches before linking. The original database path is shown above each choice.';
+    area.append(heading);
+    for(const {path,files} of choices){
+      if(recordingAvailable(path))continue;
+      const row=document.createElement('div'),label=document.createElement('label');
+      const select=document.createElement('select'),button=document.createElement('button');
+      label.textContent=path;label.append(select);
+      select.add(new Option('Choose the correct MP3',''));
+      files.forEach((file,i)=>select.add(new Option(file.webkitRelativePath||file.name,String(i))));
+      button.type='button';button.textContent='Link this recording';
+      button.onclick=()=>{
+        if(select.value===''){$('relinkMessage').textContent='Choose a recording first.';return;}
+        const file=files[Number(select.value)];
+        databaseAction(async()=>{
+          if(!recordingAvailable(path))await keepRecording(MusicRelink.key(path),file);
+          row.remove();area.hidden=area.children.length===1;
+          await prepareManual();
+          $('relinkMessage').textContent='Recording linked and kept for restart. '+relinkRemaining();
+        },'relinkMessage');
+      };
+      row.append(label,button);area.append(row);
+    }
+    area.hidden=area.children.length===1;
+  }
+  $('chooseRelinkFolder').hidden=!('webkitdirectory' in $('relinkFolder'));
+  $('chooseRelinkFolder').onclick=()=>$('relinkFolder').click();
+  $('chooseRelinkFiles').onclick=()=>$('relinkFiles').click();
+  function relinkSelection(e){
+    const files=Array.from(e.target.files).filter(MusicRelink.isMP3);
+    e.target.value='';
+    databaseAction(async()=>{
+      const message=$('relinkMessage');
+      renderRelinkChoices([]);
+      if(!files.length){message.textContent='No MP3 files were found in that selection. '+relinkRemaining();return;}
+      const {matches,choices}=MusicRelink.analyze(relinkPaths(),files,recordingAvailable);
+      let linked=0, failure='';
+      for(const {path,file} of matches){
+        message.textContent='Copying matching recording '+(linked+1)+' of '+matches.length+' to this iPad…';
+        try{await keepRecording(MusicRelink.key(path),file);linked++;}
+        catch(error){
+          const reason=error.name==='QuotaExceededError'?'iPad storage is full':error.message;
+          failure=' Could not copy '+file.name+' ('+reason+'). Fix the problem, then select this folder again.';break;
+        }
+      }
+      renderRelinkChoices(choices);
+      await prepareManual();
+      message.textContent=linked+' '+(linked===1?'recording':'recordings')+' linked and kept for restart. '+relinkRemaining()+
+        (choices.length?' Check the suggested matches below.':'')+failure;
+    },'relinkMessage');
+  }
+  $('relinkFolder').onchange=relinkSelection;
+  $('relinkFiles').onchange=relinkSelection;
   $('linkSelected').onchange=e=>{
     const file=e.target.files[0],song=selected;e.target.value='';if(!file||!song)return;
     databaseAction(async()=>{
       if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))throw Error('Choose an MP3 recording.');
-      const key='path:'+song.path.replace(/\\/g,'/').toLowerCase();
+      const key=MusicRelink.key(song.path);
       try{await keepRecording(key,file);}catch(error){throw Error(copyFailure(file,error));}
-      prepareManual();$('dbMessage').textContent='Recording linked to '+song.path+' and kept for restart.';
+      prepareManual();relinkRemaining();$('dbMessage').textContent='Recording linked to '+song.path+' and kept for restart.';
     });
   };
   $('exportDb').onclick=()=>databaseAction(async()=>{
@@ -592,7 +664,7 @@
   }
   function playKey(song){
     if(!OperatorTools.randomSong(song)){
-      const explicit='path:'+song.path.replace(/\\/g,'/').toLowerCase();
+      const explicit=MusicRelink.key(song.path);
       return savedAudio.has(explicit)||media.has(explicit)?explicit:filename(song.path);
     }
     const row=OperatorTools.activeSlot(plan,new Date()),keys=poolKeys(row&&row.folder);
