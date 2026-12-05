@@ -59,6 +59,7 @@
     revision++;plan=next;render();
   }
   function history(message){
+    if(!checkMode&&plan&&plan.logging===false)return;
     const li=item(new Date().toLocaleString()+' · '+message);
     $('log').prepend(li);while($('log').children.length>60) $('log').lastChild.remove();
     const tx=db.transaction('history','readwrite'),store=tx.objectStore('history');
@@ -168,14 +169,14 @@
       if(seen.has(key)&&seen.get(key)!==path)conflictingPaths.add(key);
       seen.set(key,path);
     }
-    applyTheme(plan.theme);renderSongs();fillEditor();rebuild();
+    applyTheme(plan.theme);admin.applyFont(plan.font);renderSongs();fillEditor();rebuild();
   }
   function controls(){
     if(checkMode){
       $('runCheck').disabled=!checkReady||armed||startingCheck;$('runCheck').hidden=armed;$('stopCheck').hidden=!armed;return;
     }
     const locked=armed||busy||editingLocked||!db;
-    operatorTools.lock(locked);
+    operatorTools.lock(locked);admin.lock(locked);
     $('arm').checked=armed;$('arm').disabled=!db||editingLocked||(!armed&&busy);
     $('fields').disabled=locked||!selected;$('addFiles').disabled=locked;
     for(const id of ['deleteSong','cancelEdit','saveSong'])$(id).disabled=locked||!selected;
@@ -342,22 +343,35 @@
     const list=$('theme');
     list.value=name||'Porcelain Blue';
     if(list.selectedIndex<0)list.selectedIndex=0;
-    for(const [key,value] of Object.entries(list.selectedOptions[0].dataset))document.documentElement.style.setProperty('--'+key,value);
+    const palette=list.selectedOptions[0].dataset;
+    for(const [key,value] of Object.entries(palette))document.documentElement.style.setProperty('--'+key,value);
+    const colors=plan.colors;
+    if(colors){
+      document.documentElement.style.setProperty('--canvas',colors.bg);
+      document.documentElement.style.setProperty('--ink',colors.ink);
+    }
+    $('customBg').value=colors?.bg||palette.canvas;$('customInk').value=colors?.ink||palette.ink;
   }
   function closePanel(){
     $('overlay').hidden=true;if(modalTrigger)modalTrigger.focus();
   }
   function openPanel(button){
     modalTrigger=button;
-    const panel=button.dataset.panel;
+    showPanel(button.dataset.panel,button.textContent);
+  }
+  function showPanel(panel,label){
     $('fileMenu').open=false;
     document.querySelectorAll('.dialog section').forEach(s=>s.hidden=s.id!==panel);
-    $('panelTitle').textContent=button.textContent;
+    const tab=admin.select(panel);
+    $('panelTitle').textContent=tab?'Administration':label;
     if(panel==='databasePanel')databaseList().catch(e=>$('dbMessage').textContent=e.message);
-    if(panel==='systemPanel')$('orgName').value=plan.name;
+    if(panel==='systemPanel'){
+      $('orgName').value=plan.name;$('fallbackFolder').value=plan.fallbackFolder||'';
+      $('logPlayback').checked=plan.logging!==false;
+    }
     if(panel==='schedulePanel')rebuildViewOnly();
     if(panel==='themePanel')applyTheme(plan.theme);
-    $('overlay').hidden=false;operatorTools.open(panel);$('closePanel').focus();
+    $('overlay').hidden=false;operatorTools.open(panel);controls();(tab||$('closePanel')).focus();
   }
   function rebuildViewOnly(){
     const today=S.dailyEvents(plan,new Date());
@@ -373,11 +387,12 @@
   $('return').onclick=()=>{$('operator').hidden=false;$('exited').hidden=true;};
   $('newChurch').onsubmit=async e=>{
     e.preventDefault();const name=$('orgName').value.trim();if(!name||!canLeave())return;
-    try{await save({...plan,name});closePanel();status('Organization saved.');}catch(e){status(e.message);}
+    if(armed||busy||editingLocked)return;
+    try{await save({...plan,name,logging:$('logPlayback').checked,fallbackFolder:$('fallbackFolder').value.trim()});closePanel();status('Organization saved.');}catch(e){status(e.message);}
   };
   $('theme').onchange=async()=>{
     if(armed||busy||!canLeave()){applyTheme(plan.theme);return;}
-    try{await save({...plan,theme:$('theme').value});}catch(e){applyTheme(plan.theme);status(e.message);}
+    try{await save({...plan,theme:$('theme').value,colors:null});}catch(e){applyTheme(plan.theme);status(e.message);}
   };
   $('fields').oninput=()=>{dirty=true;};
   $('editSong').onsubmit=async e=>{
@@ -591,9 +606,41 @@
   }
   const operatorTools=OperatorTools.init({
     plan:()=>plan, save, starter:starterSong, poolKeys,
-    available(song){
-      if(song.path===starter&&song.custom)return true;
-      const key=playKey(song);return !!key&&!ambiguous.has(key)&&!conflictingPaths.has(key)&&(media.has(key)||savedAudio.has(key));
+    reportHistory(){
+      const cutoff=IDBKeyRange.lowerBound(String(Date.now()-30*86400000));
+      return new Promise((resolve,reject)=>{
+        const result=[],request=db.transaction('history').objectStore('history').openCursor(cutoff,'prev');
+        request.onsuccess=()=>{
+          const cursor=request.result;
+          if(!cursor){resolve(result);return;}
+          result.push({at:Number(String(cursor.key).split('-')[0]),text:String(cursor.value)});
+          cursor.continue();
+        };
+        request.onerror=()=>reject(request.error);
+      });
+    },
+    reportState(){
+      const now=new Date(),activeFolder=OperatorTools.activeSlot(plan,now)?.folder||'',collections=new Map();
+      const folders=new Set([plan.fallbackFolder,...(plan.rotation||[]).map(r=>r.folder)].filter(Boolean));
+      for(const folder of folders){
+        collections.set(folder,poolKeys(folder).map(key=>({name:(savedAudio.get(key)||media.get(key)).name,
+          status:savedAudio.has(key)?'Saved on device':'Session only'})));
+      }
+      return {plan,now,openedAt,armed,revision,activeFolder,collections,player:$('playerTitle').textContent,
+        offline:$('offline').textContent,keep:$('rememberAudio').checked,muted:player.muted,
+        volume:$('volume').hidden?'iPad hardware control':Math.round(player.volume*100)+'%',
+        storedCount:savedAudio.size,storedBytes:Array.from(savedAudio.values()).reduce((n,f)=>n+f.size,0),
+        recording(song){
+          if(song.path===starter&&song.custom)return {available:true,label:'Built-in chime'};
+          if(OperatorTools.randomSong(song)){
+            const files=collections.get(activeFolder)||[];return {available:files.length>0,label:activeFolder+' ('+files.length+' random recordings)'};
+          }
+          const key=playKey(song);
+          if(ambiguous.has(key)||conflictingPaths.has(key))return {available:false,label:'Ambiguous filename'};
+          if(savedAudio.has(key))return {available:true,label:'Saved on device'};
+          if(media.has(key))return {available:true,label:'Session only'};
+          return {available:false,label:'Missing recording'};
+        }};
     },
     async edit(action){
       if(armed||busy||editingLocked)throw Error('Stop playback and the schedule before editing.');
@@ -614,6 +661,7 @@
       return count+' recordings added, '+kept+' kept for restart.';
     }
   });
+  const admin=Administration.init({showPanel,plan:()=>plan,save,canEdit:()=>!armed&&!busy&&!editingLocked&&canLeave()});
   async function init(){
     if(!checkMode){
       catalog=await ChurchStore.open('carillon-web-directory-v1',true);
@@ -640,6 +688,10 @@
       status('Saved results from the last check. This window is stopped.');
     }
     render();
+    if(!checkMode&&new URLSearchParams(location.search).get('open')==='system'){
+      window.history.replaceState(null,'','./');
+      openPanel(document.querySelector('nav [data-panel=systemPanel]'));
+    }
     const logStore=db.transaction('history','readwrite').objectStore('history');
     logStore.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));
     const req=logStore.openCursor(null,'prev'),recent=[];

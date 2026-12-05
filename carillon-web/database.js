@@ -38,7 +38,7 @@ const ChurchDatabase = (() => {
   }
   function readV9(db) {
     const specialFields=['ash_wed_begin','ash_wed_end','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
-    const settings=rows(db,'SELECT ORGANIZATION_NAME AS name,silence_enabled,'+specialFields.join(',')+' FROM PL_SETTINGS WHERE settings_id=1');
+    const settings=rows(db,'SELECT ORGANIZATION_NAME AS name,LOGGING_STATUS,RAND_SONGS_DIRECTORY,form_bgcolor,form_fontcolor,silence_enabled,'+specialFields.join(',')+' FROM PL_SETTINGS WHERE settings_id=1');
     if(settings.length!==1) throw Error('Expected one v9 organization settings row.');
     const s=settings[0];
     const windows=specialWindows(s);
@@ -55,8 +55,10 @@ const ChurchDatabase = (() => {
     const groups=rows(db,'SELECT SEASONALGROUP AS name,PLAY_DATE_FROM AS start,PLAY_DATE_TO AS end,PLAY_TIME AS time FROM seasonalgroups');
     const rotation=rows(db,'SELECT slot_no AS slot,rand_music_dir AS folder,frm_date AS start,to_date AS end FROM PL_RAND_DIR_ROTATION ORDER BY slot_no');
     const prefs=rows(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='CarillonWebDisplay'").length
-      ? rows(db,'SELECT theme,hand_style FROM CarillonWebDisplay LIMIT 1')[0] : null;
-    return {theme:prefs&&prefs.theme||'',handStyle:Number(prefs&&prefs.hand_style)||0,name:String(s.name||'').trim()||'Carillon Bells',songs,rules,windows,groups,rotation,special:s,playlistVersion:1};
+      ? rows(db,'SELECT * FROM CarillonWebDisplay LIMIT 1')[0] : null;
+    return {logging:!!Number(s.LOGGING_STATUS),fallbackFolder:s.RAND_SONGS_DIRECTORY||'',
+      colors:/^#[0-9a-f]{6}$/i.test(s.form_bgcolor)&&/^#[0-9a-f]{6}$/i.test(s.form_fontcolor)?{bg:s.form_bgcolor,ink:s.form_fontcolor}:null,
+      font:prefs&&prefs.font_family?{family:prefs.font_family,size:prefs.font_size}:null,theme:prefs&&prefs.theme||'',handStyle:Number(prefs&&prefs.hand_style)||0,name:String(s.name||'').trim()||'Carillon Bells',songs,rules,windows,groups,rotation,special:s,playlistVersion:1};
   }
   function parseDuration(raw){
     if(!raw)return null;
@@ -98,6 +100,8 @@ const ChurchDatabase = (() => {
       const s=plan.special||{};
       const cols=['silence_enabled','ash_wed_begin','ash_wed_end','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
       database.run('UPDATE PL_SETTINGS SET ORGANIZATION_NAME=?,'+cols.map(c=>c+'=?').join(',')+' WHERE settings_id=1',[plan.name,...cols.map(c=>s[c]??(c==='silence_enabled'?0:null))]);
+      database.run('UPDATE PL_SETTINGS SET LOGGING_STATUS=?, RAND_SONGS_DIRECTORY=?, form_bgcolor=?, form_fontcolor=? WHERE settings_id=1',
+        [Number(plan.logging!==false),plan.fallbackFolder??'.\\random_songs',plan.colors?.bg||null,plan.colors?.ink||null]);
       const times=Array.from({length:12},(_,i)=>'scheduled_time'+(i+1));
       const fields=['playlist_name','song_name','season','play_date_from','play_date_to','num_times_to_play','song_duration',...days.map(d=>'play_'+d),...times];
       const insert=database.prepare('INSERT INTO playlist ('+fields.join(',')+') VALUES ('+fields.map(()=>'?').join(',')+')');
@@ -119,9 +123,10 @@ const ChurchDatabase = (() => {
       }finally{insert.free();}
       for(const [i,r] of plan.rules.entries())database.run('INSERT OR REPLACE INTO silence_schedule(silence_id,enabled,Purpose,start_time,end_time,'+days.join(',')+') VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[r.id||i+1,Number(r.enabled!==false),r.label,r.start||null,r.end||null,...r.days.map(Number)]);
       for(const g of plan.groups||[])database.run('INSERT INTO seasonalgroups VALUES (?,?,?,?)',[g.name,g.start||null,g.end||null,g.time||null]);
+      if(plan.fallbackFolder&&!(plan.rotation||[]).some(r=>r.slot===1))database.run('UPDATE PL_RAND_DIR_ROTATION SET rand_music_dir=? WHERE slot_no=1',[plan.fallbackFolder]);
       for(const r of plan.rotation||[])database.run('UPDATE PL_RAND_DIR_ROTATION SET rand_music_dir=?,frm_date=?,to_date=? WHERE slot_no=?',[r.folder||null,r.start||null,r.end||null,r.slot]);
-      database.run('CREATE TABLE CarillonWebDisplay(theme TEXT,hand_style INTEGER)');
-      database.run('INSERT INTO CarillonWebDisplay VALUES (?,?)',[plan.theme||'',Number(plan.handStyle)||0]);
+      database.run('CREATE TABLE CarillonWebDisplay(theme TEXT,hand_style INTEGER,font_family TEXT,font_size INTEGER)');
+      database.run('INSERT INTO CarillonWebDisplay VALUES (?,?,?,?)',[plan.theme||'',Number(plan.handStyle)||0,plan.font?.family||null,plan.font?.size||null]);
       database.run('COMMIT');
       return new Blob([database.export()],{type:'application/octet-stream'});
     }finally{database.close();}

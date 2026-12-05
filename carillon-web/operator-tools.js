@@ -6,11 +6,14 @@ const OperatorTools=(()=>{
   function activeSlot(plan,now){
     const slots=(plan.rotation||[]).slice().sort((a,b)=>a.slot-b.slot);
     const day=BellSchedule.dateKey(now).slice(5);
-    return slots.find(row=>{
+    const matched=slots.find(row=>{
       if(row.slot===1||!row.folder||!row.start||!row.end)return false;
       const start=ChurchDatabase.dateValue(row.start).slice(5),end=ChurchDatabase.dateValue(row.end).slice(5);
       return start<=end?day>=start&&day<=end:day>=start||day<=end;
-    })||slots.find(r=>r.slot===1);
+    });
+    if(matched)return matched;
+    const first=slots.find(r=>r.slot===1);
+    return first?.folder?first:{slot:1,folder:plan.fallbackFolder||''};
   }
   function init(api){
     const get=api.plan;
@@ -36,6 +39,7 @@ const OperatorTools=(()=>{
       special.ash_wed_end=special.ash_wed_begin;
       return special;
     }
+    $('clearFuneral').onclick=()=>{for(const id of calendarFields.filter(id=>id.startsWith('other_')))$(id).value='';};
     $('calcHoly').onclick=()=>fillSpecial(ChurchCalendar.holyDates(specialForm(),new Date()));
     submit('specialEditor',async()=>{
       const special=specialForm();
@@ -88,7 +92,8 @@ const OperatorTools=(()=>{
     });
     for(let i=1;i<=7;i++)$('rotationSlot').append(option(i,i===1?'1 · Default collection':i+' · Seasonal collection'));
     function collection(){
-      const slot=Number($('rotationSlot').value);return (get().rotation||[]).find(r=>r.slot===slot)||{slot};
+      const slot=Number($('rotationSlot').value),row=(get().rotation||[]).find(r=>r.slot===slot);
+      return slot===1&&!row?.folder?{slot,folder:get().fallbackFolder||''}:row||{slot};
     }
     function showSlot(){
       const r=collection();$('rotationDates').hidden=r.slot===1;$('rotationFolder').value=r.folder||'';
@@ -124,19 +129,13 @@ const OperatorTools=(()=>{
     }
     $('handChoice').onchange=draw;
     $('saveHands').onclick=()=>api.edit(async()=>{await api.save({...get(),handStyle:Number($('handChoice').value)});return 'Clock hands saved.';}).then(s=>{if(s)message(s);}).catch(e=>message(e.message));
-    function showReport(){
-      const plan=get(),now=new Date(),today=BellSchedule.dailyEvents(plan,now),pending=today.filter(e=>e.at>=now.getTime());
-      const missing=plan.songs.filter(s=>!api.available(s));
-      const summary=[plan.name,now.toLocaleString(),$('uptime').textContent,'Schedule '+($('arm').checked?'enabled':'paused'),
-        today.length+' scheduled bells today, '+pending.length+' remaining','Next bell: '+(pending[0]?pending[0].time+' · '+BellSchedule.title(pending[0].song.path):'none today'),
-        'Silence: '+(BellSchedule.silence(plan,now)||'none'),plan.songs.length+' playlist entries, '+missing.length+' missing recordings.'].join('\n');
-      const lines=[summary,'','Missing recordings',...missing.map(s=>s.path),'','Remaining schedule',...pending.map(e=>e.time+' · '+BellSchedule.title(e.song.path)),'','Recent log',...Array.from($('log').children,li=>li.textContent)];
-      $('reportText').textContent=lines.join('\n');$('mailReport').href='mailto:?subject='+encodeURIComponent(plan.name+' · Carillon Bells report')+'&body='+encodeURIComponent(summary);
-    }
-    $('saveReport').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([$('reportText').textContent],{type:'text/plain'}));
-      a.href=url;a.download='Carillon-Bells-report.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
+    const showReport=SystemReport.init(api);
     function open(panel){
       message('');document.querySelector('.dialog').classList.toggle('wideClock',panel==='clockPanel');
+      if(panel==='systemPanel'||panel==='silencePanel'){
+        $(panel==='systemPanel'?'systemCalendar':'silencePanel').append($('specialEditor'));
+        fillSpecial(get().special||{});
+      }
       if(panel==='silencePanel')showRules();if(panel==='groupsPanel')showGroups();if(panel==='randomPanel')showSlot();
       if(panel==='reportsPanel')showReport();if(panel==='handsPanel')$('handChoice').value=get().handStyle||0;
       draw();

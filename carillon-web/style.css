@@ -160,7 +160,7 @@ header,.paneTitle,footer {
   justify-content:space-between;
 }
 h1,h2 {
-  font-family:Georgia,"Times New Roman",serif;
+  font-family:var(--heading-font,Georgia,"Times New Roman",serif);
   font-weight:400;
   margin:0;
   line-height:1.13;
@@ -511,3 +511,13 @@ a {
 #reportText {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;}
 .ruleDays {display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0;}
 #toolsMessage:not([hidden]) {font-weight:600;}
+
+#adminTabs {display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:1px solid var(--line);padding-bottom:.6rem;}
+#adminTabs button {margin:0;padding:.45em .65em;}
+#adminTabs [aria-selected="true"] {background:var(--ink);color:var(--surface);}
+#fontSample {padding:.8rem;border:1px solid var(--line);overflow-wrap:anywhere;}
+#newChurch label,#customColors label,#fontsPanel label {display:block;margin:.45rem 0;}
+#customColors input {height:2.3rem;}
+#systemCalendar {border-top:1px solid var(--line);margin-top:.9rem;padding-top:.7rem;}
+#fields,#editSong {min-width:0;}
+#reportsPanel pre {max-height:52vh;overflow:auto;padding:.75rem;background:var(--card);}
