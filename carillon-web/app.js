@@ -2,10 +2,10 @@
 (() => {
   const $ = id => document.getElementById(id);
   const S = BellSchedule, player=$('player'), starter='@starter';
-  let db, plan, draft, revision=0, media=new Map(), ambiguous=new Set(), activeUrl='';
+  let db, plan, revision=0, media=new Map(), ambiguous=new Set(), activeUrl='';
   let conflictingPaths=new Set();
   let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0;
-  let previous=Date.now(), previousTick=performance.now(), loadingSql, lastSecond='';
+  let previous=Date.now(), previousTick=performance.now(), lastSecond='';
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
   const observations = new Map();
   let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
@@ -98,7 +98,7 @@
       $('heading').textContent='Carillon Bells';$('history').hidden=!plan;
       rebuild();showResults();controls();return;
     }
-    for (const id of ['dashboard','library','history','musicLabel']) $(id).hidden=!plan;
+    for (const id of ['dashboard','library','history','churchFiles','musicLabel']) $(id).hidden=!plan;
     $('setup').hidden=!!plan;$('heading').textContent=plan?plan.name:'Church setup';
     if(!plan)return;
     const seen=new Map();conflictingPaths=new Set();
@@ -126,7 +126,7 @@
       $('stopCheck').hidden=!armed;
     }
     $('arm').textContent=armed?'Stop bells':'Start bells';
-    for(const field of ['database','files','time','recording','apply']) $(field).disabled=armed||busy;
+    for(const field of ['files','time','recording']) $(field).disabled=armed||busy;
     $('test').disabled=armed||busy;
     document.querySelectorAll('#daily button,#custom button').forEach(b=>b.disabled=armed||busy);
   }
@@ -191,7 +191,7 @@
   player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');};
   $('arm').onclick=async()=>{
     if(armed){stop('Bells stopped.');history('Stopped by operator');return;}
-    if(!plan.songs.length){status('Add a daily bell or open a v9 schedule first.');return;}
+    if(!plan.songs.length){status('Add a daily bell to start your schedule.');return;}
     const stamp=++generation;
     try{
       armed=true;busy=true;controls();rebuild();previous=Date.now();previousTick=performance.now();
@@ -262,30 +262,6 @@
       filenames.add(key);media.set(key,file);
     }
     render();e.target.value='';
-  };
-  function sqlEngine(){
-    if(!loadingSql)loadingSql=new Promise((resolve,reject)=>{
-      const js=document.createElement('script');js.src='sql-asm.js';js.onload=()=>initSqlJs().then(resolve,reject);js.onerror=()=>reject(Error('Database reader unavailable. Open the app online once.'));document.head.append(js);
-    }).catch(e=>{loadingSql=null;throw e;});return loadingSql;
-  }
-  $('database').onchange=async e=>{
-    const file=e.target.files[0];if(!file)return;e.target.value='';draft=null;$('preview').hidden=true;busy=true;controls();
-    try{
-      report('Reading v9 schedule on this device…');
-      const engine=await sqlEngine(),data=new engine.Database(new Uint8Array(await file.arrayBuffer()));
-      try{draft=S.readV9(data);}finally{data.close();}
-      $('previewText').textContent=draft.name+' · '+draft.songs.length+' songs. Applying replaces the schedule on this device. Music files are selected separately.';
-      $('preview').hidden=false;report('');
-    }catch(e){report('Could not open this v9 schedule. '+e.message);}
-    finally{busy=false;controls();}
-  };
-  $('cancel').onclick=()=>{draft=null;$('preview').hidden=true;};
-  $('apply').onclick=async()=>{
-    if(!draft||armed)return;
-    try{
-      await save(draft,true);draft=null;media.clear();ambiguous.clear();$('preview').hidden=true;render();
-      report('v9 schedule saved. Choose the MP3 recordings for this session.');
-    }catch(e){report(e.message);}
   };
   $('search').oninput=renderSongs;
   $('runCheck').onclick=async()=>{

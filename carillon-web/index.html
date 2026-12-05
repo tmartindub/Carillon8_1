@@ -9,14 +9,14 @@
 <button id="runCheck" disabled>Start overnight check</button> <button id="stopCheck" hidden>Stop check</button>
 <p id="checkState" role="status"></p><p id="checkSummary"></p><ol id="checkResults"></ol>
 <p><a href="./">Return to church system</a></p></section>
-<section id="setup" hidden><h2>Set up this iPad</h2><form id="newChurch"><label>Church or organization <input id="orgName" maxlength="100" required placeholder="Organization name"></label><button>Create my bell system</button></form><p>Already use Carillon Bells v9? Open your database below to bring in your organization and schedule.</p></section>
+<section id="setup" hidden><h2>Set up this iPad</h2><form id="newChurch"><label>Church or organization <input id="orgName" maxlength="100" required placeholder="Organization name"></label><button>Create my bell system</button></form></section>
 <section id="dashboard" hidden><h2>Today’s schedule</h2><div class="summary"><div><small>Next song</small><strong id="next"></strong></div><div><small>Silence window</small><strong id="silence"></strong></div></div>
 <p id="state" role="status">Bells stopped.</p><button id="arm">Start bells</button> <button id="test">Test chime</button>
 <p class="hint">Start bells sounds a short confirmation chime. Keep the app visible and the iPad awake. Reopening the app requires Start bells again.</p>
 <ol id="today"></ol><details><summary>Add a daily bell</summary><form id="daily"><label>Recording <select id="recording"></select></label><label>Daily time <input type="time" step="1" required id="time"></label><button>Save daily bell</button></form><ul id="custom"></ul></details></section>
-<section id="churchFiles"><h2>Church files</h2><label>Open a v9 schedule database <input id="database" type="file" accept=".db,.sqlite,.sqlite3"></label><div id="preview" hidden><p id="previewText"></p><button id="apply">Use this schedule on this iPad</button> <button id="cancel">Cancel</button></div>
+<section id="churchFiles" hidden><h2>Recordings</h2>
 <label id="musicLabel" hidden>Choose MP3 recordings <input id="files" type="file" accept=".mp3,audio/mpeg" multiple></label>
-<p id="music" class="hint"></p><p id="report" role="status"></p></section>
+<p id="music" class="hint"></p></section><p id="report" role="status"></p>
 <details id="library" hidden><summary>Songs and music groups</summary><input id="search" type="search" aria-label="Search songs and groups" placeholder="Search songs or groups"><ul id="songs"></ul></details>
 <details id="history" hidden><summary>Playback log</summary><ol id="log"></ol></details>
 <p id="checkLink"><a href="?check=overnight">Test unattended ringing on this iPad</a></p>
