@@ -37,6 +37,7 @@ with sync_playwright() as pw:
  p=c.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url);expect(p.locator('#offline')).to_contain_text('Ready to open offline')
  p.click('nav [data-panel=systemPanel]');p.fill('#orgName','Original church');p.click('#newChurch button')
+ expect(p.locator('#state')).to_have_text('Organization saved.')
  p.goto(url+'?check=overnight');expect(p.locator('#runCheck')).to_be_enabled()
  c.set_offline(True);p.click('#runCheck');expect(p.locator('#stopCheck')).to_be_visible()
  expect(p.locator('#checkResults li')).to_have_count(14)
