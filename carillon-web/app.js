@@ -6,16 +6,39 @@
   let conflictingPaths=new Set();
   let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0;
   let previous=Date.now(), previousTick=performance.now(), loadingSql, lastSecond='';
+  const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
+  const observations = new Map();
+  let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
+  function showResults(){
+    if(!checkMode||!plan||!plan.checkpoints)return;
+    const result=Overnight.describe(plan,observations,armed);
+    $('checkSummary').textContent=result.summary+' Timer interruptions detected: '+gapCount+'.';
+    $('runCheck').textContent='Start a new check and replace these results';
+    $('checkResults').replaceChildren(...result.messages.map(item));
+  }
+  function noteEvent(event,patch){
+    if(!event || !checkMode)return;
+    const tx=db.transaction('played','readwrite'),store=tx.objectStore('played');
+    const request=store.get(event.id);
+    let updated;
+    request.onsuccess=()=>{
+      if(!request.result || request.result.revision!==revision)return;
+      updated={...request.result,...patch};
+      store.put(updated,event.id);
+    };
+    tx.oncomplete=()=>{if(updated){observations.set(event.at,updated);showResults();}};
+    tx.onabort=()=>{stop('Unable to save test results. Check stopped.');};
+  }
   const fresh = name=>({name,songs:[],rules:[],windows:[]});
   const title = path=>path===starter?'Starter chime':S.title(path);
   const filename = path=>path.replace(/\\/g,'/').split('/').pop().toLowerCase();
-  function status(s){$('state').textContent=s;}
+  function status(s){$('state').textContent=s;if(checkMode)$('checkState').textContent=s;}
   function report(s){$('report').textContent=s;}
   function item(text){const li=document.createElement('li');li.textContent=text;return li;}
   function option(text,value){const opt=document.createElement('option');opt.textContent=text;opt.value=value;return opt;}
   function openDatabase(){
     return new Promise((resolve,reject)=>{
-      const req=indexedDB.open('carillon-web-church-v1',1);
+      const req=indexedDB.open(checkMode?'carillon-web-overnight-v1':'carillon-web-church-v1',1);
       req.onupgradeneeded=()=>{for(const name of ['profile','played','history']) req.result.createObjectStore(name);};
       req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
     });
@@ -32,7 +55,7 @@
       const get=store.get('current');let conflict=false;
       get.onsuccess=()=>{
         if((get.result?get.result.revision:0)!==revision){conflict=true;tx.abort();return;}
-        if(replace){tx.objectStore('history').clear();tx.objectStore('played').clear();}
+        if(replace){store.delete('checkGaps');tx.objectStore('history').clear();tx.objectStore('played').clear();}
         store.put({revision:revision+1,plan:next},'current');
       };
       tx.oncomplete=ok;tx.onabort=()=>no(Error(conflict?'This schedule changed in another window. Reopen this page before editing.':'Unable to save the schedule on this iPad.'));
@@ -47,9 +70,9 @@
     store.put(li.textContent,Date.now()+'-'+Math.random());const keys=store.getAllKeys();
     keys.onsuccess=()=>keys.result.slice(0,-60).forEach(k=>store.delete(k));
   }
-  function rebuild(now=new Date()){
+  function rebuild(now=new Date(),earliest=now.getTime()){
     day=S.dateKey(now);events=plan?S.dailyEvents(plan,now):[];
-    cursor=events.findIndex(e=>e.at>=now.getTime());if(cursor<0)cursor=events.length;
+    cursor=events.findIndex(e=>e.at>=earliest);if(cursor<0)cursor=events.length;
     $('today').replaceChildren(...events.map(e=>item(e.time+' · '+title(e.song.path)+' · '+e.song.playlist)));
     if(!events.length) $('today').append(item('No scheduled bells today.'));
     lastSecond='';refresh(now);
@@ -70,6 +93,11 @@
     $('songs').replaceChildren(frag);
   }
   function render(){
+    if(checkMode){
+      $('overnight').hidden=false;$('churchFiles').hidden=true;$('checkLink').hidden=true;
+      $('heading').textContent='Carillon Bells';$('history').hidden=!plan;
+      rebuild();showResults();controls();return;
+    }
     for (const id of ['dashboard','library','history','musicLabel']) $(id).hidden=!plan;
     $('setup').hidden=!!plan;$('heading').textContent=plan?plan.name:'Church setup';
     if(!plan)return;
@@ -92,13 +120,18 @@
     });
   }
   function controls(){
+    if(checkMode){
+      $('runCheck').disabled=!checkReady||armed||startingCheck;
+      $('runCheck').hidden=armed;
+      $('stopCheck').hidden=!armed;
+    }
     $('arm').textContent=armed?'Stop bells':'Start bells';
     for(const field of ['database','files','time','recording','apply']) $(field).disabled=armed||busy;
     $('test').disabled=armed||busy;
     document.querySelectorAll('#daily button,#custom button').forEach(b=>b.disabled=armed||busy);
   }
   function stop(msg){
-    generation++;armed=false;busy=false;repeats=0;player.pause();player.removeAttribute('src');player.load();
+    generation++;armed=false;busy=false;repeats=0;activeEvent=null;player.pause();player.removeAttribute('src');player.load();
     if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
     status(msg);controls();lastSecond='';
   }
@@ -119,7 +152,7 @@
       current.onsuccess=()=>{
         if(!current.result||current.result.revision!==revision){mismatch=true;tx.abort();return;}
         const get=store.get(event.id);
-        get.onsuccess=()=>{if(!get.result){store.put(true,event.id);won=true;}};
+        get.onsuccess=()=>{if(!get.result){store.put(checkMode?{claimed:true,at:event.at,revision}:true,event.id);won=true;}};
       };
       tx.oncomplete=()=>ok(won);tx.onabort=()=>no(Error(mismatch?'Schedule changed. Reopen this page.':'Could not record this bell on the device.'));
     });
@@ -135,10 +168,10 @@
       if(!await claim(event)||stamp!==generation){if(stamp===generation){busy=false;controls();}return;}
       if(S.silence(plan,new Date())){busy=false;controls();return;}
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
-      player.src=songUrl(event.song);activeSong=title(event.song.path);repeats=event.song.repeats;
+      activeEvent=event;player.src=songUrl(event.song);activeSong=title(event.song.path);repeats=event.song.repeats;
       await player.play();
-      if(stamp===generation){status('Playing '+activeSong);history('Started '+activeSong);}
-    }catch(e){if(stamp===generation){history(e.message);status(e.message);busy=false;repeats=0;controls();}}
+      if(stamp===generation){noteEvent(event,{start:Date.now()});status('Playing '+activeSong);history('Started '+activeSong);}
+    }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history(e.message);status(e.message);busy=false;repeats=0;controls();}}
   }
   player.onended=()=>{
     if(!busy)return;
@@ -146,9 +179,16 @@
       repeats--;player.currentTime=0;const stamp=generation;
       player.play().catch(e=>{if(stamp===generation){stop(e.message);history(e.message);}});return;
     }
+    const ended=activeEvent;activeEvent=null;
+    if(ended){
+      noteEvent(ended,{end:Date.now()});history('Finished '+activeSong);
+    }
+    if(checkMode && ended && ended.at===plan.checkpoints[plan.checkpoints.length-1]){
+      stop('Check finished. Review the recorded results below.');return;
+    }
     repeats=0;busy=false;controls();status(armed?'Bells are on.':'Bells stopped.');
   };
-  player.onerror=()=>{if(!busy)return;stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');};
+  player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');};
   $('arm').onclick=async()=>{
     if(armed){stop('Bells stopped.');history('Stopped by operator');return;}
     if(!plan.songs.length){status('Add a daily bell or open a v9 schedule first.');return;}
@@ -167,14 +207,30 @@
   };
   function tick(){
     const now=new Date(),mono=performance.now(),gap=mono-previousTick,jump=(now.getTime()-previous)-gap;
-    previous=now.getTime();previousTick=mono;
+    const lastWall=previous;previous=now.getTime();previousTick=mono;
     if(!plan){refresh(now);return;}
     if(day!==S.dateKey(now))trimPlayed(now);
-    if(day!==S.dateKey(now)||gap>10000||Math.abs(jump)>2000){rebuild(now);if(armed)history('Schedule refreshed; missed times skipped');}
+    const discontinuity=gap>10000||Math.abs(jump)>2000||gap<0;
+    if(day!==S.dateKey(now)||discontinuity){
+      // On an ordinary midnight tick keep bells due since the preceding tick.
+      // On resume or a clock change skip elapsed events, as in v9.
+      rebuild(now,discontinuity?now.getTime():lastWall+1);
+      if(armed&&checkMode&&discontinuity){
+        gapCount++;
+        const tx=db.transaction('profile','readwrite'),store=tx.objectStore('profile'),current=store.get('current');
+        current.onsuccess=()=>{if(current.result&&current.result.revision===revision)store.put(gapCount,'checkGaps');};
+        tx.onabort=()=>stop('Could not save interruption count. Check stopped.');
+      }
+      if(armed)history(discontinuity?'Clock or timer gap. Missed bells skipped.':'New day. Schedule refreshed.');
+      if(checkMode && armed)showResults();
+    }
+    if(checkMode && armed && !busy && now.getTime()>plan.checkpoints[plan.checkpoints.length-1]+10000 && cursor>=events.length){
+      stop('Check ended. Review any missing playback below.');showResults();return;
+    }
     refresh(now);if(!armed)return;
     if(S.silence(plan,now)){
       player.muted=true;
-      if(busy&&repeats){player.pause();busy=false;repeats=0;status('Silence window active.');}
+      if(busy&&repeats){noteEvent(activeEvent,{error:'Interrupted by silence window'});activeEvent=null;player.pause();busy=false;repeats=0;status('Silence window active.');}
       return;
     }
     player.muted=false;
@@ -232,15 +288,39 @@
     }catch(e){report(e.message);}
   };
   $('search').oninput=renderSongs;
+  $('runCheck').onclick=async()=>{
+    if(armed||startingCheck||!checkReady)return;
+    startingCheck=true;const stamp=++generation;
+    const next=Overnight.makePlan(new Date());
+    try{
+      // Keep play() in the tap handler. iPad Safari needs that user gesture.
+      player.muted=false;player.src='test-chime.mp3';
+      busy=true;controls();await player.play();
+      if(stamp!==generation)return;
+      await save(next,true);observations.clear();gapCount=0;
+      if(stamp!==generation)return;
+      armed=true;busy=!player.ended;repeats=0;previous=Date.now();previousTick=performance.now();
+      rebuild();history('Overnight check started');showResults();
+      status('Check running. First scheduled chime at '+new Date(next.checkpoints[0]).toLocaleTimeString()+'.');
+    }catch(e){if(stamp===generation){stop('Could not start check. '+e.message);}}
+    finally{startingCheck=false;controls();}
+  };
+  $('stopCheck').onclick=()=>{stop('Check stopped. Recorded results are saved.');history('Check stopped by operator');showResults();};
   async function init(){
     db=await openDatabase();
     const stored=await read('profile','current');if(stored){plan=stored.plan;revision=stored.revision;}
+    if(checkMode && plan){
+      gapCount=await read('profile','checkGaps')||0;
+      const records=await new Promise((ok,no)=>{const req=db.transaction('played').objectStore('played').getAll();req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});
+      records.filter(r=>r.revision===revision).forEach(r=>observations.set(r.at,r));
+      status('Saved results from the last check. This window is stopped.');
+    }
     render();
     const req=db.transaction('history').objectStore('history').getAll();
     req.onsuccess=()=>$('log').replaceChildren(...req.result.reverse().map(item));
     if(!('serviceWorker' in navigator))throw Error('Offline mode unavailable.');
     await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
-    const channel=new MessageChannel();channel.port1.onmessage=e=>{$('offline').textContent=e.data.ready?'Ready to open offline on this device.':'Offline setup incomplete.';};reg.active.postMessage('check',[channel.port2]);
+    const channel=new MessageChannel();channel.port1.onmessage=e=>{checkReady=e.data.ready;controls();$('offline').textContent=e.data.ready?'Ready to open offline on this device.':'Offline setup incomplete.';};reg.active.postMessage('check',[channel.port2]);
   }
-  init().catch(e=>{report(e.message);$('offline').textContent='Setup incomplete.';});
+  init().catch(e=>{if(checkMode){$('overnight').hidden=false;status(e.message);}report(e.message);$('offline').textContent='Setup incomplete.';});
 })();
