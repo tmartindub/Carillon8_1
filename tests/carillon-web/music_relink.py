@@ -51,7 +51,21 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     }""")
     page.reload()
     page.locator('nav [data-panel="databasePanel"]').click()
-    expect(page.get_by_role("button", name="Choose music folder")).to_be_visible()
+    choose_folder = page.get_by_role("button", name="Choose music folder")
+    expect(choose_folder).to_be_visible()
+    assert page.locator("#relinkFolder").evaluate("input => input.webkitdirectory && !input.multiple")
+    assert page.locator("#relinkFiles").evaluate("input => !input.webkitdirectory && input.multiple")
+    # Simulate a Files picker returning a loose MP3 instead of a directory hierarchy.
+    page.evaluate("""() => {
+        const input=document.getElementById('relinkFolder'), picked=new DataTransfer();
+        picked.items.add(new File(['bytes'], 'Hymn.MP3', {type:'audio/mpeg'}));
+        input.files=picked.files;
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+    }""")
+    expect(page.locator("#relinkMessage")).to_contain_text("No recordings were changed")
+    with page.expect_file_chooser() as picker:
+        choose_folder.click()
+    assert picker.value.element.get_attribute('id') == 'relinkFolder'
     page.locator("#relinkFolder").set_input_files(str(root / "First"))
     expect(page.locator("#relinkMessage")).to_contain_text("3 recordings linked")
     expect(page.locator("#relinkMessage")).to_contain_text("4 playlist entries still need")

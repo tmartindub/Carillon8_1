@@ -590,10 +590,15 @@
   $('chooseRelinkFolder').onclick=()=>$('relinkFolder').click();
   $('chooseRelinkFiles').onclick=()=>$('relinkFiles').click();
   function relinkSelection(e){
-    const files=Array.from(e.target.files).filter(MusicRelink.isMP3);
+    const folder=e.target.id==='relinkFolder',picked=Array.from(e.target.files);
+    const files=picked.filter(MusicRelink.isMP3);
     e.target.value='';
     databaseAction(async()=>{
       const message=$('relinkMessage');
+      if(folder&&picked.length&&!picked.some(file=>file.webkitRelativePath)){
+        message.textContent='The iPad returned individual files instead of a folder. No recordings were changed.';
+        return;
+      }
       renderRelinkChoices([]);
       if(!files.length){message.textContent='No MP3 files were found in that selection. '+relinkRemaining();return;}
       const {matches,choices}=MusicRelink.analyze(relinkPaths(),files,recordingAvailable);
