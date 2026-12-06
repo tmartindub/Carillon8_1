@@ -53,25 +53,31 @@ with sync_playwright() as pw:
     page.locator("#blackout").tap()
     screen = page.locator("#blackoutScreen")
     expect(screen).to_be_visible()
+    page.wait_for_function("document.fullscreenElement?.id === 'blackoutScreen'")
     expect(page.locator("#operator")).to_have_attribute("aria-hidden", "true")
     assert page.evaluate("!document.hidden")
     expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#000000")
-    for width, height in [(1024, 768), (768, 1024)]:
-        page.set_viewport_size({"width": width, "height": height})
+    def covers_viewport():
+        width,height=page.evaluate("[innerWidth,innerHeight]")
         assert screen.bounding_box() == {"x": 0, "y": 0, "width": width, "height": height}
         assert screen.evaluate("e=>getComputedStyle(e).backgroundColor") == "rgb(0, 0, 0)"
+    covers_viewport()
     # Let the real scheduler dispatch a bell, with the overlay still present and the network off.
     page.evaluate("advance(2175)")
     expect(page.locator("#log")).to_contain_text("Finished Starter chime")
     expect(page.locator("#arm")).to_be_checked()
     expect(screen).to_be_visible()
-    page.touchscreen.tap(760, 1010)
+    page.touchscreen.tap(1000, 740)
     expect(screen).to_be_hidden()
+    page.wait_for_function("document.fullscreenElement === null")
     expect(page.locator("#arm")).to_be_checked()
     expect(page.locator("#blackout")).to_be_focused()
     assert page.locator("#operator").get_attribute("aria-hidden") is None
     expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#15354f")
+    page.set_viewport_size({"width": 768, "height": 1024})
     page.locator("#blackout").press("Enter")
+    page.wait_for_function("document.fullscreenElement?.id === 'blackoutScreen'")
+    covers_viewport()
     expect(screen).to_be_focused()
     screen.press("Tab")
     expect(screen).to_be_focused()
@@ -86,5 +92,37 @@ with sync_playwright() as pw:
     expect(page.locator("#arm")).not_to_be_checked()
     expect(page.locator("#state")).to_contain_text("Page left the foreground.")
     assert not errors, errors
-    print("PASS blackout covers portrait and landscape, plays scheduled audio offline, restores controls, and reveals the stop message when backgrounded.")
+    print("PASS actual fullscreen blackout covers portrait and landscape, plays scheduled audio offline, restores controls, and reveals the stop message when backgrounded.")
+
+    # Model Safari 15's prefixed API, including its void return and browser gesture exit.
+    legacy = browser.new_page()
+    legacy.goto(url)
+    expect(legacy.locator("#offline")).to_contain_text("Ready to open offline")
+    legacy.evaluate("""() => {
+      const el=document.getElementById('blackoutScreen');
+      let current=null;
+      el.requestFullscreen=undefined;
+      Object.defineProperty(document, 'webkitFullscreenElement', {get:()=>current});
+      el.webkitRequestFullscreen=function(){
+        current=this;
+        document.dispatchEvent(new Event('webkitfullscreenchange'));
+      };
+      document.webkitExitFullscreen=function(){
+        current=null;
+        document.dispatchEvent(new Event('webkitfullscreenchange'));
+      };
+    }""")
+    legacy.click("#blackout")
+    assert legacy.evaluate("document.webkitFullscreenElement.id")=="blackoutScreen"
+    legacy.evaluate("document.webkitExitFullscreen()")
+    expect(legacy.locator("#blackoutScreen")).to_be_hidden()
+    legacy.click("#blackout")
+    legacy.click("#blackoutScreen")
+    assert legacy.evaluate("document.webkitFullscreenElement") is None
+    legacy.evaluate("() => { document.getElementById('blackoutScreen').webkitRequestFullscreen=()=>{throw Error('Not supported');}; }")
+    legacy.click("#blackout")
+    expect(legacy.locator("#blackoutScreen")).to_be_visible()
+    legacy.click("#blackoutScreen")
+    expect(legacy.locator("#blackoutScreen")).to_be_hidden()
+    print("PASS simulated Safari 15 API, tap and native exit, and in-page fallback if browser declines fullscreen.")
     browser.close()

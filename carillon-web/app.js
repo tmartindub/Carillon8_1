@@ -340,16 +340,41 @@
   setInterval(tick,250);
   const blackoutScreen=$('blackoutScreen');
   const themeColor=document.querySelector('meta[name="theme-color"]');
-  let originalThemeColor='';
+  let originalThemeColor='',blackoutWasFullscreen=false,restoreAfterFullscreen=false;
+  const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement;
+  function leaveBlackoutFullscreen(){
+    if(fullscreenElement()!==blackoutScreen)return;
+    const exit=document.fullscreenElement===blackoutScreen?document.exitFullscreen:
+      document.webkitExitFullscreen||document.webkitCancelFullScreen;
+    try{exit?.call(document)?.catch(()=>{});}catch(error){/* The browser already exited fullscreen. */}
+  }
   function endBlackout(restoreFocus){
     if(blackoutScreen.hidden)return;
+    const ownsFullscreen=fullscreenElement()===blackoutScreen;
+    restoreAfterFullscreen=restoreFocus&&ownsFullscreen;
+    blackoutWasFullscreen=false;
     blackoutScreen.hidden=true;
     document.body.classList.remove('carillonBlackout');
     $('operator').removeAttribute('inert');
     $('operator').removeAttribute('aria-hidden');
     themeColor.content=originalThemeColor;
-    if(restoreFocus)$('blackout').focus();
+    leaveBlackoutFullscreen();
+    if(restoreFocus&&!ownsFullscreen)$('blackout').focus();
   }
+  function blackoutFullscreenChanged(){
+    if(fullscreenElement()===blackoutScreen){
+      if(blackoutScreen.hidden){leaveBlackoutFullscreen();return;}
+      blackoutWasFullscreen=true;
+    }else if(blackoutWasFullscreen){
+      // Escape, browser gestures and system exit controls all restore the app.
+      endBlackout(!document.hidden);
+    }else if(restoreAfterFullscreen){
+      restoreAfterFullscreen=false;
+      requestAnimationFrame(()=>{if(blackoutScreen.hidden&&!document.hidden)$('blackout').focus();});
+    }
+  }
+  document.addEventListener('fullscreenchange',blackoutFullscreenChanged);
+  document.addEventListener('webkitfullscreenchange',blackoutFullscreenChanged);
   $('blackout').onclick=()=>{
     blackoutScreen.hidden=false;
     document.body.classList.add('carillonBlackout');
@@ -358,6 +383,11 @@
     blackoutScreen.focus();
     $('operator').setAttribute('inert','');
     $('operator').setAttribute('aria-hidden','true');
+    if(fullscreenElement())return;
+    // Safari on older iPads exposes the prefixed API. Request directly from the tap.
+    // If fullscreen isn't available or is declined, leave ordinary Blackout in place.
+    const request=blackoutScreen.requestFullscreen||blackoutScreen.webkitRequestFullscreen||blackoutScreen.webkitRequestFullScreen;
+    try{request?.call(blackoutScreen)?.catch(()=>{});}catch(error){/* Retain in-page Blackout. */}
   };
   blackoutScreen.onclick=()=>endBlackout(true);
   blackoutScreen.onkeydown=e=>{
