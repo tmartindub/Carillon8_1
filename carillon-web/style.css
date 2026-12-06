@@ -579,3 +579,26 @@ a {
 @media(max-width:650px){.adminColumns,.handColumns{grid-template-columns:1fr;}.faceCrop{max-width:190px;}}
 #silenceRows input[data-key=label] {min-width:12em;}
 #randomRows input[data-key=folder],#groupRows input[data-key=name] {min-width:12em;}
+
+
+/* Covers the web page without hiding the document or changing the schedule. */
+body.carillonBlackout {
+  overflow:hidden;
+  background:#000;
+}
+#blackoutScreen {
+  position:fixed;
+  inset:0;
+  z-index:10;
+  width:100%;
+  height:100%;
+  padding:0;
+  border:0;
+  border-radius:0;
+  outline:0;
+  background:#000;
+  appearance:none;
+  -webkit-appearance:none;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:none;
+}

@@ -181,6 +181,7 @@
     $('fields').disabled=locked||!selected;$('addFiles').disabled=locked;
     for(const id of ['deleteSong','cancelEdit','saveSong'])$(id).disabled=locked||!selected;
     $('theme').disabled=locked;
+    $('blackout').disabled=!db;
     $('resumeSchedule').disabled=locked;
     for(const el of $('databasePanel').querySelectorAll('input,button,select'))el.disabled=locked;
     $('linkSelected').disabled=locked||!selected||selected.path===starter||OperatorTools.randomSong(selected);
@@ -337,7 +338,37 @@
     else annualMaintenance(now);
   }
   setInterval(tick,250);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden && (armed||busy)){stop('Page left the foreground. Enable the schedule to resume.');history('Stopped when page was hidden');}});
+  const blackoutScreen=$('blackoutScreen');
+  const themeColor=document.querySelector('meta[name="theme-color"]');
+  let originalThemeColor='';
+  function endBlackout(restoreFocus){
+    if(blackoutScreen.hidden)return;
+    blackoutScreen.hidden=true;
+    document.body.classList.remove('carillonBlackout');
+    $('operator').removeAttribute('inert');
+    $('operator').removeAttribute('aria-hidden');
+    themeColor.content=originalThemeColor;
+    if(restoreFocus)$('blackout').focus();
+  }
+  $('blackout').onclick=()=>{
+    blackoutScreen.hidden=false;
+    document.body.classList.add('carillonBlackout');
+    originalThemeColor=themeColor.content;
+    themeColor.content='#000000';
+    blackoutScreen.focus();
+    $('operator').setAttribute('inert','');
+    $('operator').setAttribute('aria-hidden','true');
+  };
+  blackoutScreen.onclick=()=>endBlackout(true);
+  blackoutScreen.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();endBlackout(true);}
+    if(e.key==='Tab')e.preventDefault();
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)return;
+    endBlackout(false);
+    if(armed||busy){stop('Page left the foreground. Enable the schedule to resume.');history('Stopped when page was hidden');}
+  });
   function applyTheme(name){
     const list=$('theme');
     list.value=name||'Porcelain Blue';

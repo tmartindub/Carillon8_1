@@ -1,7 +1,7 @@
 'use strict';
 var base = self.registration.scope;
 var prefix = 'carillon-church-web:' + base + ':';
-var name = prefix + '11';
+var name = prefix + '12';
 var page = new URL('index.html', base).href;
 var chime = new URL('test-chime.mp3', base).href;
 var manifest = new URL('manifest.webmanifest', base).href;
