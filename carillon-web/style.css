@@ -199,7 +199,22 @@ h2 {
 }
 .cards section {
   display:grid;
+  align-content:start;
   gap:.25rem;
+}
+.lastPlayback {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  column-gap:.35rem;
+  font-size:.84rem;
+}
+.lastPlayback small,.lastPlayback time {
+  white-space:nowrap;
+}
+#lastPlayed {
+  min-width:0;
+  overflow-wrap:anywhere;
 }
 .cards span {
   font-weight:600;

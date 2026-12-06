@@ -23,7 +23,7 @@ url = f"http://127.0.0.1:{server.server_port}/carillon-web/"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": 1024, "height": 768}, has_touch=True)
+    ctx = browser.new_context(viewport={"width": 1024, "height": 768}, has_touch=True, timezone_id="UTC")
     ctx.add_init_script("""
         const WallClock=Date;
         let wall=new WallClock(2026,11,6,11,59,58).getTime(),mono=0;
@@ -50,6 +50,7 @@ with sync_playwright() as pw:
     expect(page.locator("#state")).to_have_text("Schedule saved.")
     page.locator("#arm").tap()
     page.wait_for_function("document.querySelector('audio').ended")
+    expect(page.locator("#lastPlayed")).to_have_text("—")
     page.locator("#blackout").tap()
     screen = page.locator("#blackoutScreen")
     expect(screen).to_be_visible()
@@ -65,6 +66,8 @@ with sync_playwright() as pw:
     # Let the real scheduler dispatch a bell, with the overlay still present and the network off.
     page.evaluate("advance(2175)")
     expect(page.locator("#log")).to_contain_text("Finished Starter chime")
+    expect(page.locator("#lastPlayed")).to_have_text("Starter chime")
+    expect(page.locator("#lastPlayedTime")).to_have_attribute("datetime", "2026-12-06T12:00:00.175Z")
     expect(page.locator("#arm")).to_be_checked()
     expect(screen).to_be_visible()
     page.touchscreen.tap(1000, 740)
@@ -91,6 +94,10 @@ with sync_playwright() as pw:
     expect(screen).to_be_hidden()
     expect(page.locator("#arm")).not_to_be_checked()
     expect(page.locator("#state")).to_contain_text("Page left the foreground.")
+    expect(page.locator("#lastPlayed")).to_have_text("Starter chime")
+    page.reload()
+    expect(page.locator("#lastPlayed")).to_have_text("Starter chime")
+    expect(page.locator("#lastPlayedTime")).to_have_attribute("datetime", "2026-12-06T12:00:00.175Z")
     assert not errors, errors
     print("PASS actual fullscreen blackout covers portrait and landscape, plays scheduled audio offline, restores controls, and reveals the stop message when backgrounded.")
 

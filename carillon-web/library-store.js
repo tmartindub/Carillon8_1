@@ -51,5 +51,13 @@ const ChurchStore=(()=>{
     });
     return info;
   }
-  return {original,open,get,all,newDatabase,activate,copyAudio,info:db=>all(db,'profile',keyRange('audio-info'))};
+  function saveLastPlayback(db,record){
+    return write(db,['profile'],tx=>{
+      const store=tx.objectStore('profile'),previous=store.get('lastPlayback');
+      previous.onsuccess=()=>{
+        if(!previous.result||previous.result.at<=record.at)store.put(record,'lastPlayback');
+      };
+    });
+  }
+  return {original,open,get,all,newDatabase,activate,copyAudio,saveLastPlayback,info:db=>all(db,'profile',keyRange('audio-info'))};
 })();

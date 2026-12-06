@@ -36,7 +36,7 @@
   function report(s){status(s);}
   function item(text){const li=document.createElement('li');li.textContent=text;return li;}
 
-  let catalog,dbId=ChurchStore.original,importPreview=null;
+  let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null;
   const savedAudio=new Map();
   function read(store,key){
     return new Promise((ok,no)=>{
@@ -57,6 +57,23 @@
     });
     if(replace)$('log').replaceChildren();
     revision++;plan=next;render();
+  }
+  function showLastPlayback(){
+    const name=$('lastPlayed'),when=$('lastPlayedTime');
+    name.textContent=lastPlayback?.name||'—';
+    when.hidden=!lastPlayback;
+    if(!lastPlayback){when.removeAttribute('datetime');when.textContent='';return;}
+    const date=new Date(lastPlayback.at);
+    when.dateTime=date.toISOString();
+    when.textContent=date.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
+    when.title=date.toLocaleString();
+  }
+  function rememberPlayback(name,at=Date.now()){
+    if(checkMode)return;
+    lastPlayback={name,at};
+    showLastPlayback();
+    // Saving this display detail must not delay or interrupt playback.
+    ChurchStore.saveLastPlayback(db,lastPlayback).catch(()=>{});
   }
   function history(message){
     if(!checkMode&&plan&&plan.logging===false)return;
@@ -232,7 +249,7 @@
       if(stamp!==generation)return;
       activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
-      if(stamp===generation){noteEvent(event,{start:Date.now()});$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);}
+      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);}
     }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history(e.message);status(e.message);busy=false;repeats=0;controls();}}
   }
   player.onended=()=>{
@@ -271,7 +288,7 @@
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
       const key=manualKey(selected);
       player.src=songUrl(selected,key);player.muted=userMuted;repeats=selected.repeats||1;activeSong=recordingTitle(selected,key);busy=true;controls();
-      await player.play();if(stamp===generation){$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played '+activeSong);controls();}
+      await player.play();if(stamp===generation){rememberPlayback(activeSong);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played '+activeSong);controls();}
     }catch(e){if(stamp===generation){busy=false;repeats=0;status(e.message);controls();}}
   }
   $('play').onclick=playSelected;
@@ -814,6 +831,9 @@
     db=await ChurchStore.open(checkMode?'carillon-web-overnight-v1':dbId);
     if(!checkMode){
       (await ChurchStore.info(db)).forEach(info=>savedAudio.set(info.key,info));
+      const saved=await read('profile','lastPlayback');
+      if(saved&&typeof saved.name==='string'&&Number.isFinite(saved.at))lastPlayback=saved;
+      showLastPlayback();
       resumeHint();
     }
     const stored=await read('profile','current');if(stored){plan=stored.plan;revision=stored.revision;}
@@ -841,7 +861,14 @@
     const req=logStore.openCursor(null,'prev'),recent=[];
     req.onsuccess=()=>{
       const cursor=req.result;
-      if(cursor&&recent.length<60){recent.push(item(cursor.value));cursor.continue();}
+      if(cursor&&recent.length<60){
+        if(!checkMode&&!lastPlayback){
+          const match=/ · (?:Started|Played) ([\s\S]+)$/.exec(cursor.value);
+          const at=Number(String(cursor.key).split('-')[0]);
+          if(match&&Number.isFinite(at)){lastPlayback={name:match[1],at};showLastPlayback();}
+        }
+        recent.push(item(cursor.value));cursor.continue();
+      }
       else $('log').replaceChildren(...recent);
     };
     if(!('serviceWorker' in navigator))throw Error('Offline mode unavailable.');
