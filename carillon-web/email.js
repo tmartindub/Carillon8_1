@@ -5,7 +5,7 @@ const CarillonEmail=(()=>{
   function settings(mail){
     let url;try{url=new URL(mail.gateway_url||'');}catch(error){throw Error('Enter the HTTPS sending gateway URL before enabling email.');}
     if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('Enter the HTTPS sending gateway URL without a password or query string.');
-    if(String(mail.gateway_key||'').length<32)throw Error('Enter the sending gateway access key (at least 32 characters).');
+    if(String(mail.gateway_key||'').length<32)throw Error('Paste the gateway access key from your private iPad setup file (at least 32 characters). Gmail is already configured in the sending gateway.');
     return {url:url.href.replace(/\/$/,'')+'/send',key:mail.gateway_key};
   }
   function recipients(value){

@@ -37,6 +37,7 @@
 <div class="adminColumns" id="emailFields"><div><h3>Automatic email delivery</h3>
 <label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev"></label>
 <label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
+<p>Paste the gateway access key from your private iPad email setup file. The Gmail app password is already configured in the sending gateway.</p>
 <p>Reports are sent as email text through the separate Gmail sending gateway. Mail does not need to open.</p>
 <details><summary>Imported Gmail settings</summary>
 <label>SMTP host<input id="smtp_host" type="text" readonly></label>
@@ -63,7 +64,6 @@
 <p id="reportNote">The complete report is included in the email body. No attachment is needed.</p><pre id="reportText"></pre></details></section>
 <section id="clockPanel" hidden><canvas id="clockFace" width="1680" height="864" role="img" aria-label="Carillon clock"></canvas></section>
 <section id="handsPanel" role="tabpanel" aria-labelledby="tab-handsPanel" hidden><div class="handColumns"><div id="handGallery" aria-label="Clock hand styles"></div><div><h3 id="handName"></h3><div class="faceCrop"><canvas id="handPreview" width="1680" height="864" aria-label="Preview on the Carillon clock face"></canvas></div></div></div></section>
-<p id="toolsMessage" role="status" hidden></p>
 <section id="databasePanel" role="tabpanel" aria-labelledby="tab-databasePanel" hidden>
 <h3>Import a database copy</h3><button id="analyzeDb">Analyze source database</button> <button id="chooseImport">Choose and import a database copy</button> <button id="saveAnalysis">Save report</button><input type="file" hidden id="analysisFile" accept=".db,.sqlite,.sqlite3"><pre id="sourceReport"></pre><label>Saved databases on this device<select id="databaseList"></select></label><button id="switchDb">Open selected database</button>
 <hr><label>Import v9 database<input type="file" id="databaseFile" accept=".db,.sqlite,.sqlite3,application/octet-stream"></label>
@@ -90,7 +90,8 @@
 <p id="fontResult" role="status"></p></section>
 <section id="helpPanel" hidden><p>Select a song and tap Play. To schedule it, choose its days and play times, tap Save, then turn on Schedule enabled. Enabling the schedule sounds a short confirmation chime.</p><p>Use Add files to choose MP3s. Added MP3s are saved on this iPad for playback after reopening. After a restart, tap Resume bells if the schedule was on. Keep the iPad awake with the playlist visible while the schedule runs.</p></section>
 <div id="gridNav" hidden><button data-move="first">First</button> <button data-move="previous">Previous</button> <button data-move="next">Next</button> <button data-move="last">Last</button> <button id="addGroup">Add group</button> <button id="deleteGroup">Delete group</button> <button id="clearRule">Clear selected window</button></div>
-<div id="pendingClose" hidden role="group" aria-label="Pending changes"><p>Save administration changes before closing?</p><button id="saveAndClose">Save and close</button> <button id="discardAndClose">Discard and close</button> <button id="keepEditing">Keep editing</button></div><div class="adminFooter"><span id="pendingChanges"></span><button id="cancelAdmin" hidden>Cancel changes</button><button class="primary" id="saveAdmin" hidden>Save</button><button id="closePanel">Close</button></div></div></div>
+<p id="toolsMessage" role="status" tabindex="-1" hidden></p>
+<div id="pendingClose" hidden role="group" aria-label="Pending changes"><p>Save administration changes before closing?</p><button id="saveAndClose" type="button">Save and close</button> <button id="discardAndClose" type="button">Discard and close</button> <button id="keepEditing" type="button">Keep editing</button></div><div id="adminFooter" class="adminFooter"><span id="pendingChanges"></span><button id="cancelAdmin" type="button" hidden>Cancel changes</button><button class="primary" id="saveAdmin" type="button" hidden>Save</button><button id="closePanel" type="button">Close</button></div></div></div>
 <section id="exited" hidden><h1>Westminster Chimes and Carillon Bells</h1><p>Playback and scheduling are stopped.</p><button id="return">Return to playlist</button></section>
 <section id="overnight" hidden><h2>Test unattended ringing</h2>
 <p>The test sounds a confirmation chime now and another about 15 seconds later. It then rings hourly from 8 AM through 7 PM on the next full test day, and once more at 8 AM the following day. All times are local.</p>

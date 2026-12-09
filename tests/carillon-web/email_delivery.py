@@ -16,6 +16,7 @@ parser.add_argument("--web-root", type=Path, default=Path(__file__).resolve().pa
 parser.add_argument("--chromium")
 args = parser.parse_args()
 worker_version = "14"
+current_cache_version = re.search(r"var name = prefix \+ '(\d+)';", (args.web_root / "carillon-web/sw.js").read_text(encoding="utf-8")).group(1)
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -177,7 +178,7 @@ with sync_playwright() as pw:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         keys = page.evaluate("caches.keys()")
-        if any(key.endswith(":15") for key in keys) and not any(key.endswith(":14") for key in keys):
+        if any(key.endswith(":" + current_cache_version) for key in keys) and not any(key.endswith(":14") for key in keys):
             break
         page.wait_for_timeout(50)
     else:

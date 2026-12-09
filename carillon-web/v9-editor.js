@@ -30,11 +30,15 @@ const V9Editor=(()=>{
   function init(api,refreshReport){
     const dirty=new Set(),loaded=new Set(),pendingFiles=new Map(),selection=new Map();
     let active='',style=0,locked=false,browseRow=null;
-    const message=text=>{$('toolsMessage').textContent=text;$('toolsMessage').hidden=!text;};
+    const message=(text,attention=false)=>{
+      const notice=$('toolsMessage');notice.textContent=text;notice.hidden=!text;
+      notice.setAttribute('role',attention?'alert':'status');
+      if(attention){notice.focus();notice.scrollIntoView({block:'nearest'});}
+    };
     function mark(panel){dirty.add(panel);$('pendingChanges').textContent='Changes remain pending until Save.';}
     function begin(){
       dirty.clear();loaded.clear();selection.clear();pendingFiles.clear();$('pendingChanges').textContent='';
-      $('pendingClose').hidden=true;$('composeInfo').textContent='';$('reportPreview').open=false;
+      $('pendingClose').hidden=true;$('adminFooter').hidden=false;$('composeInfo').textContent='';$('reportPreview').open=false;
     }
     function pick(row){
       const body=row.parentElement;
@@ -137,19 +141,22 @@ const V9Editor=(()=>{
     }
     async function commit(){
       if(!dirty.size)return true;
-      try{return await api.edit(async()=>{
-        const next=collect();await api.save(next);
+      try{const next=collect();const saved=await api.edit(async()=>{
+        await api.save(next);
         const notes=[];
         for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
         begin();open(active);message(['Administration settings saved.',...notes].join(' '));return true;
-      });}catch(error){message(error.message);return false;}
+      });
+        if(!saved){message('Settings were not saved. Finish or cancel the unsaved song edits, then try again.',true);return false;}
+        return true;
+      }catch(error){message(error.message,true);return false;}
     }
     $('saveAndClose').onclick=async()=>{if(await commit())$('closePanel').click();};
     $('discardAndClose').onclick=()=>{begin();$('closePanel').click();};
-    $('keepEditing').onclick=()=>{$('pendingClose').hidden=true;$('saveAdmin').focus();};
+    $('keepEditing').onclick=()=>{$('pendingClose').hidden=true;$('adminFooter').hidden=false;$('saveAdmin').focus();};
     function canClose(){
       if(!dirty.size)return true;
-      $('pendingClose').hidden=false;$('keepEditing').focus();return false;
+      $('pendingClose').hidden=false;$('adminFooter').hidden=true;$('keepEditing').focus();return false;
     }
     function drawHands(){
       const time=new Date(2000,0,1,10,10);
