@@ -80,11 +80,48 @@ function validate(value,allowed){
 // This function is injectable in tests; test runs never connect to Gmail or send mail.
 export async function sendGmail(message,env,smtpModule){
   const {WorkerMailer,LogLevel}=smtpModule||await import('@workermailer/smtp');
-  const escaped=message.text.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+  const escape=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+  const lines=message.text.split(/\r\n|\r|\n/);
+  const scheduleMarker="── Today's schedule ──",administrationMarker='── Administration — last 10 entries ──',activityMarker='── Activity log — last 20 entries ──';
+  const administrationIndex=lines.indexOf(administrationMarker),activityIndex=lines.indexOf(activityMarker);
+  const daily=lines[0]==='CARILLON BELLS — DAILY REPORT'&&lines[3]===''&&lines[4]===scheduleMarker&&
+    lines.lastIndexOf(scheduleMarker)===4&&administrationIndex>4&&activityIndex>administrationIndex&&
+    lines.lastIndexOf(administrationMarker)===administrationIndex&&lines.lastIndexOf(activityMarker)===activityIndex;
+  const textStyle='font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5;overflow-wrap:anywhere';
+  let content;
+  if(daily){
+    const cellStyle='padding:12px 10px;border-bottom:1px solid #dbe3ec;vertical-align:top;'+textStyle;
+    const schedule=lines.slice(5,administrationIndex).filter(line=>line!=='');
+    const rows=schedule.map((line,index)=>{
+      const fields=line.split(' | '),background=index%2?'#f3f7fb':'#ffffff';
+      if(fields.length!==4||!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(fields[0])||!/^×[1-9]\d*$/.test(fields[3]))
+        return '<tr style="background:'+background+'"><td colspan="4" style="'+cellStyle+'">'+escape(line)+'</td></tr>';
+      return '<tr style="background:'+background+'">'+fields.map((field,column)=>
+        '<td style="'+cellStyle+(column===0?'white-space:nowrap;':column===3?'text-align:center;':'')+'">'+escape(field)+'</td>').join('')+'</tr>';
+    }).join('');
+    content='<header style="border-top:6px solid #e87524;padding-top:18px;margin-bottom:24px">'+
+      '<h1 style="margin:0 0 12px;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:30px;line-height:1.25">Carillon Bells — Daily Report</h1>'+
+      '<p style="margin:0 0 4px;color:#173650;font-weight:bold;font-family:Arial,Helvetica,sans-serif;font-size:22px;line-height:1.5">'+escape(lines[1])+'</p>'+
+      '<p style="margin:0;color:#526174;'+textStyle+'">'+escape(lines[2])+'</p></header>'+
+      '<h2 style="margin:24px 0 12px;padding:10px 12px;border-left:5px solid #e87524;background:#fff2e7;color:#173650;'+textStyle+'">Today’s Schedule</h2>'+
+      '<table aria-label="Today\'s schedule" style="width:100%;border-collapse:collapse;border:1px solid #dbe3ec;'+textStyle+'"><thead><tr>'+
+      ['Time','Song','Playlist','Repeats'].map(label=>'<th scope="col" style="padding:12px 10px;background:#173650;color:#ffffff;text-align:left;'+textStyle+'">'+label+'</th>').join('')+
+      '</tr></thead><tbody>'+rows+'</tbody></table>';
+    for(const [title,entries] of [
+      ['Administration — Last 10 Entries',lines.slice(administrationIndex+1,activityIndex).filter(line=>line!=='')],
+      ['Activity Log — Last 20 Entries',lines.slice(activityIndex+1).filter(line=>line!=='')]
+    ]){
+      content+='<h2 style="margin:28px 0 12px;padding:10px 12px;border-left:5px solid #e87524;background:#fff2e7;color:#173650;'+textStyle+'">'+title+'</h2>'+
+        '<ol style="margin:0;padding-left:30px;'+textStyle+'">'+entries.map(entry=>
+          '<li style="padding:10px 6px;border-bottom:1px solid #dbe3ec;'+textStyle+'">'+escape(entry)+'</li>').join('')+'</ol>';
+    }
+  }else{
+    content='<h1 style="margin:0 0 20px;padding-top:16px;border-top:6px solid #e87524;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.3">'+escape(message.subject)+'</h1>'+
+      message.text.split(/(?:\r\n|\r|\n)\s*(?:\r\n|\r|\n)/).map(paragraph=>
+        '<p style="margin:0 0 16px;'+textStyle+'">'+escape(paragraph).replace(/\r\n|\r|\n/g,'<br>')+'</p>').join('');
+  }
   const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'+
-    '<body style="margin:0;padding:20px;background:#ffffff;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5">'+
-    '<div style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">'+
-    escaped.replace(/\r\n|\r|\n/g,'<br>')+'</div></body></html>';
+    '<body style="margin:0;padding:20px;background:#ffffff;color:#173650;'+textStyle+'"><main style="max-width:960px;margin:0 auto">'+content+'</main></body></html>';
   let mailer,attempted=false,accepted=false;
   try{
     mailer=await WorkerMailer.connect({host:env.SMTP_HOST,port:465,secure:true,startTls:false,

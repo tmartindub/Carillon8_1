@@ -1,6 +1,8 @@
 # Carillon iPad email gateway
 
-This cloud service belongs only to the experimental iPad edition. It does not install anything on Windows, call the Windows application, alter its database, or use its executable/DLLs. Reports are sent in the **email body**, with no attachment. The gateway builds a readable HTML alternative using 20-pixel Arial text and 1.5 line spacing, with the original plain text retained as a fallback. Every report character is escaped before formatting; clients cannot submit arbitrary HTML.
+This cloud service belongs only to the experimental iPad edition. It does not install anything on Windows, call the Windows application, alter its database, or use its executable/DLLs. Reports are sent in the **email body**, with no attachment. The gateway builds a formatted HTML alternative using 20-pixel Arial text and 1.5 line spacing, with the original plain text retained as a fallback. Daily reports have a blue-and-orange heading, organization and date, a Time / Song / Playlist / Repeats schedule table, and separate readable administration and activity lists. Every dynamic value is escaped after parsing; clients cannot submit arbitrary HTML.
+
+Formatting recognizes only the existing daily-report title and its three exact, ordered section markers. Unrecognized, legacy, test and alert messages remain safe HTML paragraphs. Ambiguous schedule rows (including names containing the ` | ` separator) are shown intact across the table instead of dropping or misassigning data. Formatting does not change message fingerprints or resend previously accepted message IDs.
 
 ## Hosting and Gmail configuration
 

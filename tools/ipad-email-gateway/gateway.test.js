@@ -129,7 +129,7 @@ test('the per-minute sending cap rejects new messages and preserves safe retry s
   assert.equal(result.response.status,429);assert.equal(result.body.status,'retry');assert.equal(calls,0);
 });
 
-test('SMTP composition sends readable escaped HTML with the exact plain-text fallback and no attachment MIME parts',async()=>{
+test('SMTP composition sends a formatted daily report with the exact plain-text fallback and no attachment MIME parts',async()=>{
   // Exercise the pinned package's real MIME generator; replace only its socket API.
   const require=createRequire(import.meta.url),entry=require.resolve('@workermailer/smtp'),directory=dirname(entry);
   const core=join(directory,readdirSync(directory).find(name=>/^mailer-.+\.js$/.test(name)));
@@ -141,7 +141,10 @@ test('SMTP composition sends readable escaped HTML with the exact plain-text fal
     assert.match(specifier,/^\.\/mailer-.+\.js$/);return coreExports;
   }});
   const env=environment();env.SMTP_PASSWORD='abcd efgh ijkl mnop';
-  const value=payload({text:'Today’s schedule\n07:00 — Café & bells <img src=x onerror="send()">\n.\nAdmin: O\'Brien changed "time".\nLiteral &amp; remains literal.'});
+  const value=payload({text:['CARILLON BELLS — DAILY REPORT','O\'Brien & Example Church','12/8/2026, 8:45:00 AM','',"── Today's schedule ──",
+    '07:00:00 | Café & bells <img src=x onerror="send()"> | Daily | ×2','',
+    '── Administration — last 10 entries ──','12/8/2026 · Admin: O\'Brien changed "time".','',
+    '── Activity log — last 20 entries ──','12/8/2026 · Started Café & bells','.Literal &amp; remains literal.'].join('\n')});
   let options,connection,wire,closed=false;
   await sendGmail(value,env,{LogLevel:{NONE:4},WorkerMailer:{connect:async settings=>{
     connection=settings;return {send:async message=>{options=message;wire=new packageExports.Email(message).getEmailData();},
@@ -152,8 +155,11 @@ test('SMTP composition sends readable escaped HTML with the exact plain-text fal
   assert.equal(connection.credentials.password,'abcdefghijklmnop');assert.equal(connection.logLevel,4);
   assert.match(options.html,/font-family:Arial,Helvetica,sans-serif/);assert.match(options.html,/font-size:20px/);
   assert.match(options.html,/line-height:1\.5/);assert.match(options.html,/&lt;img src=x onerror=&quot;send\(\)&quot;&gt;/);
-  assert.equal((options.html.match(/<br>/g)||[]).length,(value.text.match(/\n/g)||[]).length);
-  assert.doesNotMatch(options.html,/<br>\s*[\r\n]/);
+  assert.match(options.html,/<h1[^>]*>Carillon Bells — Daily Report<\/h1>/);
+  assert.match(options.html,/<table\b/);assert.equal((options.html.match(/<th scope="col"/g)||[]).length,4);
+  for(const label of ['Time','Song','Playlist','Repeats'])assert.match(options.html,new RegExp('<th[^>]*>'+label+'<\\/th>'));
+  assert.match(options.html,/<td[^>]*>07:00:00<\/td>/);assert.match(options.html,/<td[^>]*>×2<\/td>/);
+  assert.equal((options.html.match(/<ol\b/g)||[]).length,2);assert.equal((options.html.match(/<li\b/g)||[]).length,3);
   assert.match(options.html,/O&#39;Brien/);assert.match(options.html,/Literal &amp;amp; remains literal/);
   assert.doesNotMatch(options.html,/<img\b|<script\b/i);
   const parsed=spawnSync('C:\\Users\\marti\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe',['-c',
@@ -171,4 +177,38 @@ test('SMTP composition sends readable escaped HTML with the exact plain-text fal
 test('client-supplied HTML remains rejected even when the gateway emits its own HTML alternative',async()=>{
   const result=await check(payload({html:'<img src=x onerror="attack()">'}));
   assert.equal(result.response.status,400);assert.equal(result.body.status,'failed');
+});
+
+test('test and alert bodies use escaped paragraphs without assuming daily-report structure',async()=>{
+  const value=payload({kind:'alert',subject:'Alert <unsafe> & details',text:'First line <script>attack()</script>\nNext line\n\nSecond paragraph & details'});
+  let options;
+  await sendGmail(value,environment(),{LogLevel:{NONE:4},WorkerMailer:{connect:async()=>({send:async message=>{options=message;},close:async()=>{}})}});
+  assert.equal(options.text,value.text);assert.match(options.html,/Alert &lt;unsafe&gt; &amp; details/);
+  assert.match(options.html,/First line &lt;script&gt;attack\(\)&lt;\/script&gt;<br>Next line/);
+  assert.equal((options.html.match(/<p\b/g)||[]).length,2);assert.doesNotMatch(options.html,/<table\b|<script\b/);
+  assert.doesNotMatch(options.html,/<br>\s*[\r\n]/);
+});
+
+test('ambiguous schedule separators preserve the whole row, while log pipes remain whole entries',async()=>{
+  const row='09:00:00 | Bell | Song | Playlist | ×1';
+  const text=['CARILLON BELLS — DAILY REPORT','Church <unsafe>','12/8/2026','',"── Today's schedule ──",row,'',
+    '── Administration — last 10 entries ──','Admin changed A | B; wrote ── Activity log — last 20 entries ── in a note.','',
+    '── Activity log — last 20 entries ──','Started Bell | Song <unsafe>'].join('\n');
+  let options;await sendGmail(payload({text}),environment(),{LogLevel:{NONE:4},WorkerMailer:{connect:async()=>({send:async value=>{options=value;},close:async()=>{}})}});
+  assert.match(options.html,/<td colspan="4"[^>]*>09:00:00 \| Bell \| Song \| Playlist \| ×1<\/td>/);
+  assert.equal((options.html.match(/<li\b/g)||[]).length,2);
+  assert.match(options.html,/Started Bell \| Song &lt;unsafe&gt;<\/li>/);
+  assert.match(options.html,/<h1[^>]*>Carillon Bells — Daily Report<\/h1>/);
+});
+
+test('incomplete or duplicated report markers safely fall back without losing text',async()=>{
+  const title='CARILLON BELLS — DAILY REPORT';
+  for(const text of [title+'\nChurch\nDate\n\n── Today\'s schedule ──\nNo scheduled songs today.',
+    [title,'Church','Date','',"── Today's schedule ──",'No scheduled songs today.','',
+      '── Administration — last 10 entries ──','No administration entries recorded yet.','',
+      '── Activity log — last 20 entries ──','── Administration — last 10 entries ──'].join('\n')]){
+    let options;await sendGmail(payload({text}),environment(),{LogLevel:{NONE:4},WorkerMailer:{connect:async()=>({send:async value=>{options=value;},close:async()=>{}})}});
+    assert.equal(options.text,text);assert.doesNotMatch(options.html,/<table\b/);
+    assert.match(options.html,/No scheduled songs today\./);
+  }
 });
