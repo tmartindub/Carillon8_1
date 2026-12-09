@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     expect(page.locator("#libraryCount")).to_have_text("2000 songs")
     rail = page.get_by_role("scrollbar")
     at_end = "songs.scrollTop > 0 && songs.scrollHeight - songs.clientHeight - songs.scrollTop <= 2"
-    for width, height in [(1024, 768), (1024, 680), (768, 920)]:
+    for width, height in [(1024, 768), (1024, 680), (1024, 620), (768, 920)]:
         page.set_viewport_size({"width": width, "height": height})
         expect(rail).to_be_visible()
         rail.press("Home")
@@ -58,6 +58,20 @@ with sync_playwright() as pw:
                 const r=b.getBoundingClientRect();
                 return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
             }"""), button.inner_text()
+
+        for size in [6, 14, 16, 20]:
+            page.evaluate("size => document.documentElement.style.fontSize=size+'px'", size)
+            page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+            page.locator('#fields').evaluate('e=>e.scrollTop=0')
+            geometry = page.evaluate("""() => {
+                const shown=e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));};
+                return {pageFits:document.documentElement.scrollHeight<=innerHeight+2,
+                  days:[...document.querySelectorAll('.week input')].every(shown),
+                  controls:[...document.querySelectorAll('.editActions button,.buttons button,#mute,nav button')].every(shown),
+                  touch:[...document.querySelectorAll('.editActions button,.buttons button,nav button')].every(e=>e.getBoundingClientRect().height>=30)};
+            }""")
+            assert all(geometry.values()), (width, height, size, geometry, page.evaluate("({h:document.documentElement.scrollHeight,rects:[...document.querySelectorAll('main,aside,.work,.pane,.transport,footer,#fields')].map(e=>[e.className||e.tagName,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom,e.scrollHeight,e.clientHeight])})"))
+    page.evaluate("document.documentElement.style.fontSize=''")
 
     rail.press("Home")
     page.wait_for_function("songs.scrollTop === 0")

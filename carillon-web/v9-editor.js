@@ -20,11 +20,15 @@ const V9Editor=(()=>{
     if(entries.some(x=>!/^([^\s@<>?,;&:#]+)@([^\s@<>?,;&:#]+)\.[^\s@<>?,;&:#]+$/.test(x)))throw Error('Use complete email addresses separated by commas or semicolons.');
     return entries;
   }
-  function monthDay(date){return date?ChurchDatabase.dateValue(date).slice(5).replace('-','/'):'';}
+  function monthDay(date){
+    if(!date)return '';
+    const short=/^(\d{1,2})[\/-](\d{1,2})$/.exec(String(date).trim());
+    return ChurchDatabase.dateValue(short?'2000-'+short[1]+'-'+short[2]:date).slice(5).replace('-','/');
+  }
   function annual(raw){
     if(!raw)return null;
-    const match=/^(\d{1,2})\/(\d{1,2})$/.exec(raw);
-    if(!match)throw Error('Enter seasonal dates as month/day, such as 12/25.');
+    const match=/^(\d{1,2})[\/-](\d{1,2})$/.exec(raw);
+    if(!match)throw Error('Enter seasonal dates as month/day, such as 12/25 or 12-25.');
     return ChurchDatabase.dateValue('2000-'+match[1]+'-'+match[2]);
   }
   function init(api,refreshReport){
@@ -85,7 +89,7 @@ const V9Editor=(()=>{
       const body=$(grids[panel]);if(!body)return;
       body.replaceChildren();
       if(panel==='groupsPanel')for(const g of plan.groups||[])groupRow(g);
-      if(panel==='randomPanel')for(let i=1;i<=7;i++)randomRow(i,(plan.rotation||[]).find(r=>r.slot===i)||{folder:i===1?plan.fallbackFolder:''});
+      if(panel==='randomPanel')for(let i=1;i<=7;i++)randomRow(i,(plan.rotation||[]).find(r=>Number(r.slot)===i)||{folder:i===1?plan.fallbackFolder:''});
       if(panel==='silencePanel'){
         const rules=new Map(plan.rules.map((r,i)=>[r.id||i+1,r]));
         const ids=new Set([...Array.from({length:12},(_,i)=>i+1),...rules.keys()]);
@@ -128,6 +132,8 @@ const V9Editor=(()=>{
       if(dirty.has('randomPanel'))next.rotation=Array.from($('randomRows').rows,row=>{
         const start=annual(val(row,'start')),end=annual(val(row,'end')),folder=val(row,'folder');
         if(Number(row.dataset.slot)>1&&Boolean(start)!==Boolean(end))throw Error('Enter both From and Until for a seasonal override.');
+        if(Number(row.dataset.slot)>1&&folder&&(!start||!end))throw Error('Enter From and Until dates for '+folder+' so its season can be selected.');
+        if(Number(row.dataset.slot)>1&&(start||end)&&!folder)throw Error('Enter a collection name for the seasonal dates.');
         if(pendingFiles.has(row)&&!folder)throw Error('Enter a collection name for the selected MP3s.');
         return {slot:Number(row.dataset.slot),folder,start,end};
       });
@@ -142,9 +148,10 @@ const V9Editor=(()=>{
     async function commit(){
       if(!dirty.size)return true;
       try{const next=collect();const saved=await api.edit(async()=>{
-        await api.save(next,false,'Administration settings saved: '+[...dirty].map(panel=>$('tab-'+panel)?.textContent||panel).join(', ')+'.');
         const notes=[];
         for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
+        await api.save(next,false,'Administration settings saved: '+[...dirty].map(panel=>$('tab-'+panel)?.textContent||panel).join(', ')+'.');
+        await api.email.show().catch(error=>{$('emailDeliveryStatus').textContent=error.message;});
         begin();open(active);message(['Administration settings saved.',...notes].join(' '));return true;
       });
         if(!saved){message('Settings were not saved. Finish or cancel the unsaved song edits, then try again.',true);return false;}

@@ -113,6 +113,13 @@ with sync_playwright() as pw:
     page.click('nav [data-panel="reportsPanel"]')
     expect(page.locator("#gateway_url")).to_have_value("https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev")
     expect(page.locator("#morning_time")).to_have_value("05:00")
+    expect(page.locator("#emailConnectionSetup")).not_to_have_attribute("open", "")
+    expect(page.locator("#gateway_url")).to_be_hidden()
+    expect(page.locator("#gateway_key")).to_be_hidden()
+    expect(page.locator("#email_enabled")).to_be_visible()
+    expect(page.locator("#email_recipients")).to_be_visible()
+    expect(page.locator("#emailConnectionStatus")).to_contain_text("Connection setup is required")
+    page.locator("#emailConnectionSetup > summary").click()
     page.fill("#gateway_url", gateway)
     page.fill("#gateway_key", key)
     page.fill("#test_recipient", "operator@example.org")
@@ -247,6 +254,126 @@ with sync_playwright() as pw:
     morning = [request for request in requests if request["kind"] == "morning"]
     assert len(morning) == 2 and morning[-1]["id"] != first_morning_id
 
+    # One unresolved condition creates one alert, including concurrent calls and restart.
+    alert_sender = """async()=>{
+      const catalog=await ChurchStore.open('carillon-web-directory-v1',true);
+      const id=await ChurchStore.get(catalog,'settings','active')||ChurchStore.original;catalog.close();
+      const db=await ChurchStore.open(id),record=await ChurchStore.get(db,'profile','current');
+      window.alertSender=CarillonEmail.init({plan:()=>record.plan,emailDatabase:()=>db,
+        emailRevision:()=>record.revision,emailEnabled:()=>true});
+    }"""
+    page.evaluate(alert_sender)
+    count = len(requests)
+    page.evaluate("""async()=>{
+      await Promise.all(Array.from({length:20},()=>alertSender.alert('The active random collection is missing.','random-fixture')));
+    }""")
+    assert len(requests) == count + 1
+    assert requests[-1]["kind"] == "alert" and requests[-1]["to"] == ["alerts@example.org"]
+    assert len(page.evaluate(read_state)["activeAlerts"]) == 1
+    page.reload()
+    page.evaluate(alert_sender)
+    page.evaluate("alertSender.alert('A changed error detail for the same unresolved collection.','random-fixture')")
+    assert len(requests) == count + 1
+    page.evaluate("alertSender.alert('A different failure needs attention.','different-fixture')")
+    assert len(requests) == count + 2
+    page.evaluate("""async()=>{
+      await alertSender.clearAlert('random-fixture');
+      await alertSender.alert('The collection failed again after recovery.','random-fixture');
+    }""")
+    assert len(requests) == count + 3
+    page.evaluate("""async()=>{
+      await alertSender.clearAlert('random-fixture');await alertSender.clearAlert('different-fixture');
+    }""")
+
+    # Upgrade coalesces only redundant pending alerts; sent/uncertain/report records survive.
+    legacy_ids = page.evaluate("""async()=>{
+      const db=await ChurchStore.open(ChurchStore.original),state=await ChurchStore.get(db,'profile','emailDelivery');
+      const now=Date.now(),endpoint='https://gateway.example.org/send',base={kind:'alert',to:['alerts@example.org'],
+        subject:'Legacy alert',endpoint,createdAt:now,status:'queued',attempts:0,nextAttempt:0};
+      delete state.alertQueueCoalesced;state.activeAlerts=[];
+      const added=[
+        {...base,id:crypto.randomUUID(),text:'Earlier date\\n\\nScheduled playback failed: Add MP3s to the active Random music collection.'},
+        {...base,id:crypto.randomUUID(),text:'Later date\\n\\nScheduled playback failed: Add MP3s to the active Random music collection.'},
+        {...base,id:crypto.randomUUID(),text:'First date\\n\\nAnother independent alert.'},
+        {...base,id:crypto.randomUUID(),text:'Second date\\n\\nAnother independent alert.'},
+        {...base,id:crypto.randomUUID(),kind:'report',text:'An ordinary pending report must remain.'},
+        {...base,id:crypto.randomUUID(),status:'sent',text:'A sent outcome must remain exactly unchanged.'},
+        {...base,id:crypto.randomUUID(),status:'unknown',text:'An uncertain outcome must remain exactly unchanged.'}
+      ];
+      state.jobs.push(...added);
+      await new Promise((resolve,reject)=>{const tx=db.transaction('profile','readwrite');tx.objectStore('profile').put(state,'emailDelivery');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();return added;
+    }""")
+    count = len(requests)
+    page.evaluate("alertSender.alert('Missing random music from a new event.','random-music')")
+    assert len(requests) == count
+    migrated = {job["id"]: job for job in page.evaluate(read_state)["jobs"]}
+    assert migrated[legacy_ids[0]["id"]]["status"] == "queued"
+    assert migrated[legacy_ids[1]["id"]]["status"] == "suppressed"
+    assert migrated[legacy_ids[2]["id"]]["status"] == "queued"
+    assert migrated[legacy_ids[3]["id"]]["status"] == "suppressed"
+    assert migrated[legacy_ids[4]["id"]] == legacy_ids[4]
+    assert migrated[legacy_ids[5]["id"]] == legacy_ids[5]
+    assert migrated[legacy_ids[6]["id"]] == legacy_ids[6]
+    assert len(page.evaluate(read_state)["activeAlerts"]) == 2
+    for _ in range(3):
+        page.evaluate("alertSender.retry()")
+    sent_ids = [request["id"] for request in requests[count:]]
+    assert sent_ids == [legacy_ids[index]["id"] for index in [0, 2, 4]]
+    page.evaluate("alertSender.alert('Another repeat of the random failure.','random-music')")
+    assert len(requests) == count + 3
+    page.evaluate("""async()=>{
+      await alertSender.clearAlert('random-music');await alertSender.clearAlert('Another independent alert.');
+    }""")
+
+    # An upgrade never rewrites an in-flight outcome; redundant leases stop on expiry.
+    in_flight_ids = page.evaluate("""async()=>{
+      const db=await ChurchStore.open(ChurchStore.original),state=await ChurchStore.get(db,'profile','emailDelivery');
+      const now=Date.now(),base={kind:'alert',to:['alerts@example.org'],subject:'In-flight alert',
+        endpoint:'https://gateway.example.org/send',createdAt:now,status:'queued',attempts:1,nextAttempt:0,
+        alertKey:'inflight-fixture',text:'Earlier date\\n\\nAn unresolved in-flight failure.'};
+      const added=[{...base,id:crypto.randomUUID(),leaseUntil:now+60000},
+        {...base,id:crypto.randomUUID(),leaseUntil:now+60000}];
+      delete state.alertQueueCoalesced;state.activeAlerts=[];state.jobs.push(...added);
+      await new Promise((resolve,reject)=>{const tx=db.transaction('profile','readwrite');tx.objectStore('profile').put(state,'emailDelivery');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();return added.map(job=>job.id);
+    }""")
+    count = len(requests)
+    page.evaluate("alertSender.alert('Another request for the in-flight failure.','inflight-fixture')")
+    in_flight = {job["id"]: job for job in page.evaluate(read_state)["jobs"]}
+    assert in_flight[in_flight_ids[0]]["status"] == "queued"
+    assert in_flight[in_flight_ids[1]]["status"] == "queued"
+    assert in_flight[in_flight_ids[1]]["suppressAfterLease"] is True
+    assert len(requests) == count
+    page.evaluate("advanceEmailClock(61000)")
+    wait_state(lambda state: any(job["id"] == in_flight_ids[0] and job["status"] == "sent" for job in state["jobs"]))
+    assert [request["id"] for request in requests[count:]] == [in_flight_ids[0]]
+    assert next(job for job in page.evaluate(read_state)["jobs"] if job["id"] == in_flight_ids[1])["status"] == "suppressed"
+    page.evaluate("alertSender.clearAlert('inflight-fixture')")
+
+    # Bounded active conditions do not evict an unresolved problem and restart its mail.
+    page.evaluate("""async()=>{
+      const db=await ChurchStore.open(ChurchStore.original),state=await ChurchStore.get(db,'profile','emailDelivery');
+      state.activeAlerts=Array.from({length:100},(_,index)=>({key:'capacity:'+index,at:Date.now(),messageId:'fixture:'+index}));
+      await new Promise((resolve,reject)=>{const tx=db.transaction('profile','readwrite');tx.objectStore('profile').put(state,'emailDelivery');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+    }""")
+    count = len(requests)
+    page.evaluate("alertSender.alert('One more distinct condition.','capacity:new')")
+    assert len(requests) == count
+    assert len(page.evaluate(read_state)["activeAlerts"]) == 100
+    expect(page.locator("#emailDeliveryStatus")).to_contain_text("too many unresolved alert conditions")
+    page.evaluate("""async()=>{
+      await alertSender.clearAlert('capacity:0');
+      await alertSender.alert('One more distinct condition after recovery.','capacity:new');
+    }""")
+    assert len(requests) == count + 1
+    assert len(page.evaluate(read_state)["activeAlerts"]) == 100
+    page.evaluate("""async()=>{
+      for(const key of Array.from({length:100},(_,index)=>'capacity:'+index))await alertSender.clearAlert(key);
+      await alertSender.clearAlert('capacity:new');
+    }""")
+
     # A second tab disabling email must stop a stale tab from flushing saved mail.
     reports()
     context.set_offline(True)
@@ -279,6 +406,7 @@ with sync_playwright() as pw:
     expect(page.locator("#heading")).to_have_text("Independent email database")
     page.click('nav [data-panel="reportsPanel"]')
     expect(page.locator("#gateway_key")).to_have_value("")
+    expect(page.locator("#gateway_key")).to_be_hidden()
     expect(page.locator("#test_recipient")).to_have_value("")
     expect(page.locator("#email_enabled")).not_to_be_checked()
     state = page.evaluate(read_state)
@@ -305,6 +433,7 @@ with sync_playwright() as pw:
     expect(page.locator("#offline")).to_contain_text("Ready to open offline")
     page.click('nav [data-panel="reportsPanel"]')
     expect(page.locator("#morning_time")).to_have_value("05:00")
+    page.locator("#emailConnectionSetup > summary").click()
     page.fill("#gateway_url", gateway)
     page.fill("#gateway_key", key)
     page.fill("#morning_report_recipients", "pastor@example.org")
@@ -344,4 +473,4 @@ with sync_playwright() as pw:
     boundary.close()
     assert not errors, errors
     browser.close()
-    print("PASS confirmed inline reports, recipient routing, offline restart, cache rollover/audio retention, stable-ID retries, uncertain-send suppression, daily delivery, 5 AM local default/boundary/restart, stale-tab protection, and database isolation. No real email sent.")
+    print("PASS inline reports, simple email UI/advanced setup, recipient routing, offline restart, cache/audio retention, stable-ID retries, uncertain-send suppression, alert condition deduplication/recovery/restart and legacy queue coalescing, daily delivery, 5 AM local default, stale-tab protection, and database isolation. No real email sent.")

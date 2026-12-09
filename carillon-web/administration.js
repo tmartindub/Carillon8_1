@@ -4,8 +4,8 @@ const Administration = {
     const el=id=>document.getElementById(id);
     const tabs=Array.from(el('adminTabs').querySelectorAll('[role=tab]'));
     const sections=tabs.map(tab=>el(tab.getAttribute('aria-controls')));
-    const families=['Original','Bahnschrift','Segoe UI','Arial','Tahoma','Verdana','Calibri'];
-    const sizes=[14,15,16,17,18,19,20];
+    const families=['Original','Bahnschrift','Segoe UI','Arial','Tahoma','Verdana','Calibri','Helvetica Neue','Avenir Next','Georgia','Times New Roman','Courier New','Palatino','Trebuchet MS'];
+    const sizes=[6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
     let checked='',locked=false;
 
     function activate(tab){showPanel(tab.getAttribute('aria-controls'),tab.textContent);}
@@ -19,7 +19,17 @@ const Administration = {
     }
     el('openReportTab').onclick=()=>activate(el('tab-reportsPanel'));
     el('openFontTab').onclick=()=>activate(el('tab-fontsPanel'));
-    for(const family of families)el('fontFamily').add(new Option(family,family));
+    const fontCanvas=document.createElement('canvas').getContext('2d');
+    for(const family of families){
+      let available=family==='Original';
+      for(const fallback of ['monospace','serif','sans-serif']){
+        fontCanvas.font='32px '+fallback;
+        const baseline=fontCanvas.measureText('Carillon MWim 0123456789').width;
+        fontCanvas.font='32px "'+family+'", '+fallback;
+        if(Math.abs(fontCanvas.measureText('Carillon MWim 0123456789').width-baseline)>.01)available=true;
+      }
+      el('fontFamily').add(new Option(family+(available?'':' (system fallback)'),family));
+    }
     el('fontSize').add(new Option('Automatic',''));
     for(const size of sizes)el('fontSize').add(new Option(String(size),String(size)));
 
@@ -62,20 +72,22 @@ const Administration = {
       const visible=sections.map(section=>!section.hidden);
       try{
         applyFont(candidateFont);
-        if(document.documentElement.scrollWidth>document.documentElement.clientWidth+2)failures.push('Playlist');
+        if(document.documentElement.scrollWidth>document.documentElement.clientWidth+2||
+          (innerWidth>710&&document.documentElement.scrollHeight>innerHeight+2))failures.push('Playlist');
         for(const [i,section] of sections.entries()){
           sections.forEach(s=>s.hidden=s!==section);
-          const clipped=Array.from(section.querySelectorAll('button,th,label,input[type=text]')).find(e=>
+          const clipped=Array.from(section.querySelectorAll('button,th')).find(e=>
             e.clientWidth>0&&e.scrollWidth>e.clientWidth+3);
-          if(dialog.scrollWidth>dialog.clientWidth+2||clipped)failures.push(tabs[i].textContent+(clipped?' ('+(clipped.getAttribute('aria-label')||clipped.textContent.trim()||'field')+')':''));
+          const grid=Array.from(section.querySelectorAll('.gridScroll')).find(e=>e.scrollWidth>e.clientWidth+3);
+          if(dialog.scrollWidth>dialog.clientWidth+2||clipped||grid)failures.push(tabs[i].textContent+(clipped?' ('+(clipped.getAttribute('aria-label')||clipped.textContent.trim()||'field')+')':''));
         }
       }finally{
         sections.forEach((s,i)=>s.hidden=!visible[i]);
         applyFont(original);dialog.scrollTop=originalScroll;
       }
-      checked=failures.length?'':JSON.stringify(candidateFont);
+      checked=JSON.stringify(candidateFont);
       el('applyFont').disabled=!checked||locked;
-      el('fontResult').textContent=failures.length?'Too wide on this screen: '+failures.join(', ')+'. Choose a smaller size.':'Playlist and all nine tabs fit this screen width.';
+      el('fontResult').textContent=failures.length?'Layout warning: '+failures.join(', ')+'. Some content needs scrolling at this size. You can still apply this font.':'Playlist and all nine tabs fit this screen.';
       return Boolean(checked);
     }
     function result(s){el('toolsMessage').textContent=s;el('toolsMessage').hidden=!s;}

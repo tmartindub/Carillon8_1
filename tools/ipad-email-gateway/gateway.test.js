@@ -111,6 +111,44 @@ test('recipient allowlisting is case-insensitive and duplicate addresses are col
   const value=payload({to:['RECIPIENT@example.org','recipient@example.org']});let actual;
   const result=await check(value,{send:async message=>actual=message});assert.equal(result.response.status,200);assert.deepEqual(actual.to,['recipient@example.org']);
 });
+
+test('authenticated operator-managed delivery accepts edited recipients without a server allowlist',async()=>{
+  const env={...environment(),RECIPIENT_POLICY:'operator-managed'};delete env.ALLOWED_RECIPIENTS;
+  const value=payload({to:['new.person@example.net','NEW.PERSON@example.net','second@example.com']});
+  const storage=new Storage();let calls=0,actual;
+  const send=async message=>{calls++;actual=message;};
+  const first=await check(value,{env,storage,send});
+  assert.equal(first.response.status,200);assert.deepEqual(actual.to,['new.person@example.net','second@example.com']);
+  assert.equal((await check(value,{env,storage,send})).body.status,'sent');assert.equal(calls,1);
+});
+
+test('operator-managed recipients do not bypass access keys, origin checks or recipient validation',async()=>{
+  const env={...environment(),RECIPIENT_POLICY:'operator-managed'};delete env.ALLOWED_RECIPIENTS;
+  let calls=0;const send=async()=>{calls++;};
+  const wrongKey=await check(payload({to:['new@example.net']}),{env,send,headers:{Origin:env.APP_ORIGIN,Authorization:'Bearer incorrect-key','Content-Type':'application/json'}});
+  assert.equal(wrongKey.response.status,401);
+  const wrongOrigin=await check(payload({to:['new@example.net']}),{env,send,headers:{Origin:'https://other.example',Authorization:'Bearer '+env.GATEWAY_KEY,'Content-Type':'application/json'}});
+  assert.equal(wrongOrigin.response.status,403);
+  for(const value of [payload({to:['not-an-address']}),payload({to:['new@example.net\r\nBcc:other@example.net']}),
+    payload({to:Array(21).fill('new@example.net')}),payload({subject:'Report\r\nBcc:other@example.net'}),payload({attachments:[]})])
+    assert.equal((await check(value,{env,send})).response.status,400);
+  assert.equal(calls,0);
+});
+
+test('operator-managed delivery preserves the UTC-day attempt cap',async()=>{
+  const env={...environment(),RECIPIENT_POLICY:'operator-managed'};delete env.ALLOWED_RECIPIENTS;
+  const storage=new Storage();let calls=0;
+  await storage.put('rate:day:'+new Date().toISOString().slice(0,10),100);
+  const result=await check(payload({to:['new@example.net']}),{env,storage,send:async()=>{calls++;}});
+  assert.equal(result.response.status,429);assert.equal(result.body.status,'retry');assert.equal(calls,0);
+});
+
+test('legacy allowlist mode remains explicit and unknown policies fail closed',async()=>{
+  const value=payload({to:['new@example.net']});let calls=0;const send=async()=>{calls++;};
+  assert.equal((await check(value,{env:{...environment(),RECIPIENT_POLICY:'allowlist'},send})).response.status,400);
+  assert.equal((await check(value,{env:{...environment(),RECIPIENT_POLICY:'unrecognized'},send})).response.status,503);
+  assert.equal(calls,0);
+});
 test('malformed JSON, oversized requests and oversized UTF-8 report bodies are rejected',async()=>{
   const env=environment(),headers={Authorization:'Bearer '+env.GATEWAY_KEY,'Content-Type':'application/json'};
   const invalid=await handleEmail(new Request('https://gateway.example/send',{method:'POST',headers,body:'{'}),env,new Storage());assert.equal(invalid.status,400);

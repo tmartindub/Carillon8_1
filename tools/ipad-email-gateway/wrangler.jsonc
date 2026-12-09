@@ -8,6 +8,7 @@
   "observability": { "enabled": false },
   "vars": {
     "APP_ORIGIN": "https://tmartindub.github.io",
+    "RECIPIENT_POLICY": "operator-managed",
     "SMTP_HOST": "smtp.gmail.com",
     "SMTP_PORT": "465",
     "SMTP_USER": "churchesite@gmail.com",

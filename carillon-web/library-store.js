@@ -43,11 +43,17 @@ const ChurchStore=(()=>{
       tx.objectStore('settings').put(to.id,'active');
     });
   }
-  async function copyAudio(db,key,file){
+  async function copyAudio(db,key,file,expectedRevision){
     const bytes=new Blob([await file.arrayBuffer()],{type:'audio/mpeg'});
     const info={key,name:file.name,size:file.size,modified:file.lastModified};
     await write(db,['profile'],tx=>{
-      const s=tx.objectStore('profile');s.put(bytes,['audio',key]);s.put(info,['audio-info',key]);
+      const s=tx.objectStore('profile');
+      if(expectedRevision===undefined){s.put(bytes,['audio',key]);s.put(info,['audio-info',key]);return;}
+      const current=s.get('current');
+      current.onsuccess=()=>{
+        if((current.result?.revision||0)!==expectedRevision){tx.abort();return;}
+        s.put(bytes,['audio',key]);s.put(info,['audio-info',key]);
+      };
     });
     return info;
   }

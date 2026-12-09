@@ -13,12 +13,14 @@ async function digest(value){
   return Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 function configuration(env){
+  const policy=env.RECIPIENT_POLICY||'allowlist',operatorManaged=policy==='operator-managed';
   const allowed=String(env.ALLOWED_RECIPIENTS||'').split(/[;,]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
   if(env.APP_ORIGIN!=='https://tmartindub.github.io'||String(env.GATEWAY_KEY||'').length<32||
     !String(env.SMTP_PASSWORD||'').replace(/\s/g,'')||env.SMTP_HOST!=='smtp.gmail.com'||String(env.SMTP_PORT)!=='465'||
     !emailPattern.test(env.SMTP_USER||'')||/[\r\n]/.test(env.SENDER_NAME||'')||
-    !allowed.length||allowed.some(value=>!emailPattern.test(value)))return null;
-  return new Set(allowed);
+    !['operator-managed','allowlist'].includes(policy)||
+    !operatorManaged&&(!allowed.length||allowed.some(value=>!emailPattern.test(value))))return null;
+  return {operatorManaged,allowed:new Set(allowed)};
 }
 async function access(request,env){
   const origin=request.headers.get('Origin'),url=new URL(request.url);
@@ -61,7 +63,7 @@ async function body(request){
   try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
   catch{throw Error('The message must contain valid JSON.');}
 }
-function validate(value,allowed){
+function validate(value,recipientPolicy){
   if(!value||Array.isArray(value)||typeof value!=='object')throw Error('A message object is required.');
   const fields=new Set(['id','kind','createdAt','to','subject','text']);
   if(Object.keys(value).some(key=>!fields.has(key)))throw Error('Only message text and the documented message fields are accepted.');
@@ -71,7 +73,7 @@ function validate(value,allowed){
   if(!Number.isSafeInteger(value.createdAt)||value.createdAt<now-7*86400000||value.createdAt>now+300000)throw Error('The message timestamp is outside the allowed delivery window.');
   if(!Array.isArray(value.to)||!value.to.length||value.to.length>20||value.to.some(address=>typeof address!=='string'||address.length>254||!emailPattern.test(address)))throw Error('Provide between one and twenty valid recipient addresses.');
   const to=[...new Set(value.to.map(address=>address.toLowerCase()))].sort();
-  if(to.some(address=>!allowed.has(address)))throw Error('A recipient is not approved in the gateway configuration.');
+  if(!recipientPolicy.operatorManaged&&to.some(address=>!recipientPolicy.allowed.has(address)))throw Error('A recipient is not approved in the gateway configuration.');
   if(typeof value.subject!=='string'||!value.subject.trim()||value.subject.length>250||/[\r\n\u0000]/.test(value.subject))throw Error('Provide a subject without line breaks.');
   if(typeof value.text!=='string'||!value.text.trim()||new TextEncoder().encode(value.text).length>MAX_TEXT_BYTES)throw Error('Provide a nonempty email text body of at most 2 MiB.');
   return {id:value.id,kind:value.kind,createdAt:value.createdAt,to,subject:value.subject,text:value.text};

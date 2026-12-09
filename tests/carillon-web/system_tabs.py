@@ -19,7 +19,7 @@ names = ["Groups", "System", "Email / reports", "Random music", "Silence windows
 
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     browser = pw.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": 1024, "height": 768})
+    ctx = browser.new_context(viewport={"width": 1024, "height": 768}, has_touch=True)
     p = ctx.new_page()
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
@@ -44,6 +44,25 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.keyboard.press("ArrowRight")
     expect(p.locator("#tab-systemPanel")).to_be_focused()
     p.click("#openFontTab")
+    assert p.locator('#fontSize option').evaluate_all("es=>es.map(e=>e.value)") == ['', *map(str, range(6,21))]
+    for width, height in [(1024,680),(1024,620),(768,920)]:
+        p.set_viewport_size({"width":width,"height":height})
+        for size in [14,20]:
+            p.evaluate("s=>document.documentElement.style.fontSize=s+'px'",size)
+            tab('Silence windows')
+            p.locator('#silenceRows input[data-key=label]').first.fill('Long editable purpose ' * 20)
+            assert p.locator('#silencePanel .gridScroll').evaluate('e=>e.scrollWidth<=e.clientWidth+2')
+            assert p.locator('#silenceRows tr').first.evaluate("""row=>{
+              const area=row.closest('.gridScroll').getBoundingClientRect();
+              return [...row.querySelectorAll('input[type=checkbox]')].length===8&&[...row.querySelectorAll('input[type=checkbox]')].every(e=>{const r=e.getBoundingClientRect();return r.width>=16&&r.left>=area.left&&r.right<=area.right;})&&[...row.querySelectorAll('input[type=time]')].every(e=>e.getBoundingClientRect().width>=120);
+            }"""), (width,height,size)
+            tab('Fonts')
+            p.select_option('#fontSize',str(size))
+            p.click('#checkFont')
+            expect(p.locator('#applyFont')).to_be_enabled()
+            expect(p.locator('#fontResult')).not_to_contain_text('Silence windows')
+    p.evaluate("document.documentElement.style.fontSize=''")
+    p.set_viewport_size({"width":1024,"height":768})
     p.select_option("#fontFamily", "Verdana")
     p.select_option("#fontSize", "16")
     p.click("#checkFont")
@@ -62,6 +81,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.fill("#fallbackFolder", "./Random")
     p.uncheck("#logPlayback")
     tab("Email / reports")
+    p.locator('#emailConnectionSetup').evaluate('e=>e.open=true')
     expect(p.locator("#smtp_host")).to_have_attribute("readonly", "")
     p.fill("#gateway_url","https://gateway.example.org")
     p.fill("#gateway_key","test-gateway-key-012345678901234567890123")

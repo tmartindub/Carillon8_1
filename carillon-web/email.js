@@ -35,8 +35,31 @@ const CarillonEmail=(()=>{
         request.onsuccess=()=>{
           try{
             const state=request.result||{installation:crypto.randomUUID(),jobs:[],notice:'No email has been sent from this database.'};
+            let coalesced=false;
+            if(write&&!state.alertQueueCoalesced){
+              // Keep the first pending alert for each unresolved problem when upgrading.
+              // Already-sent and uncertain outcomes are never changed by this migration.
+              const now=Date.now(),active=Array.isArray(state.activeAlerts)?state.activeAlerts:[];
+              const pending=state.jobs.filter(job=>job.kind==='alert'&&job.status==='queued'&&typeof job.text==='string'&&now-job.createdAt<=7*86400000)
+                .sort((a,b)=>Number((b.leaseUntil||0)>now)-Number((a.leaseUntil||0)>now)||Number(b.attempts>0)-Number(a.attempts>0)||a.createdAt-b.createdAt);
+              let suppressed=0;
+              for(const job of pending){
+                const body=job.text.replace(/^[^\r\n]*(?:\r\n|\r|\n)(?:\r\n|\r|\n)/,'');
+                const key=job.alertKey||(/Add MP3s to the active Random music collection\./i.test(body)?'random-music':body);
+                if(!key||key.length>512)continue;
+                job.alertKey=key;
+                const previous=active.find(condition=>condition.key===key);
+                if((previous&&previous.messageId!==job.id)||(!previous&&active.length>=100)){
+                  if((job.leaseUntil||0)>now)job.suppressAfterLease=true;
+                  else job.status='suppressed';
+                  suppressed++;
+                }else if(!previous)active.push({key,at:job.createdAt,messageId:job.id});
+              }
+              state.activeAlerts=active;state.alertQueueCoalesced=true;coalesced=true;
+              if(suppressed)state.notice='Suppressed '+suppressed+' duplicate pending alert emails. The first alert for each problem is kept.';
+            }
             result=change(state);
-            if(write&&result!==unchanged)store.put(state,'emailDelivery');
+            if(write&&(result!==unchanged||coalesced))store.put(state,'emailDelivery');
             if(result===unchanged)result=undefined;
           }catch(error){transaction.abort();reject(error);}
         };
@@ -45,28 +68,43 @@ const CarillonEmail=(()=>{
       });
     }
     async function show(){
+      const mail=api.plan()?.mail||{};
+      let connection;
+      try{settings(mail);connection='Connection configured.'+(Number(mail.email_enabled)?'':' Email is off.');}
+      catch(error){connection='Connection setup is required before email can be enabled. Open Connection setup below.';}
+      const connectionStatus=document.getElementById('emailConnectionStatus');
+      if(connectionStatus)connectionStatus.textContent=connection;
       const state=await update(state=>({notice:state.notice,pending:state.jobs.filter(job=>job.status==='queued').length,
-        uncertain:state.jobs.filter(job=>job.status==='unknown').length,failed:state.jobs.filter(job=>job.status==='failed').length}),false);
+        uncertain:state.jobs.filter(job=>job.status==='unknown').length,failed:state.jobs.filter(job=>job.status==='failed').length,
+        suppressed:state.jobs.filter(job=>job.status==='suppressed').length}),false);
       message(state.notice+(state.pending?' '+state.pending+' pending.':'')+(state.failed?' '+state.failed+' failed.':'')+
-        (state.uncertain?' '+state.uncertain+' uncertain; check Gmail Sent Mail before resending.':''));
+        (state.uncertain?' '+state.uncertain+' uncertain; check Gmail Sent Mail before resending.':'')+
+        (state.suppressed?' '+state.suppressed+' duplicate alerts suppressed.':''));
     }
-    async function enqueue(kind,to,subject,text,morningDate,expectedRevision=api.emailRevision()){
+    async function enqueue(kind,to,subject,text,morningDate,expectedRevision=api.emailRevision(),conditionKey=''){
       if(expectedRevision!==api.emailRevision())throw Error('Email settings changed while the report was being prepared. Send a fresh report.');
       const mail=api.plan().mail||{};
       if(!Number(mail.email_enabled))throw Error('Enable email before sending.');
       const transport=settings(mail),destinations=recipients(to);
       if(new TextEncoder().encode(text).length>2*1024*1024)throw Error('The report exceeds the 2 MiB email-body limit. Nothing was sent.');
       const now=Date.now();
-      await update(state=>{
+      const queued=await update(state=>{
+        const activeAlerts=Array.isArray(state.activeAlerts)?state.activeAlerts:[];
+        if(conditionKey&&activeAlerts.some(condition=>condition.key===conditionKey))return unchanged;
+        if(conditionKey&&activeAlerts.length>=100)throw Error('There are too many unresolved alert conditions. Check the activity log and resolve the failures before adding more alert email.');
         const id=morningDate?state.installation+':morning:'+morningDate:crypto.randomUUID();
         if(state.jobs.some(job=>job.id===id)||morningDate&&state.lastMorning===morningDate)return unchanged;
         state.jobs=state.jobs.filter(job=>job.status==='queued'||now-job.createdAt<7*86400000);
         if(state.jobs.filter(job=>job.status==='queued').length>=30)throw Error('The email queue is full. Check delivery before adding more reports.');
         state.jobs.push({id,kind,to:destinations,subject,text,endpoint:transport.url,createdAt:now,status:'queued',attempts:0,nextAttempt:0});
+        if(conditionKey)state.jobs[state.jobs.length-1].alertKey=conditionKey;
+        if(conditionKey)state.activeAlerts=[...activeAlerts,{key:conditionKey,at:now,messageId:id}];
         if(morningDate)state.lastMorning=morningDate;
         state.notice='Email saved for automatic delivery.';
+        return true;
       },true,expectedRevision);
-      await show();await flush();
+      if(queued){await show();await flush();}
+      return queued===true;
     }
     async function flush(){
       if(working||document.hidden||!navigator.onLine||!api.plan())return;
@@ -79,6 +117,7 @@ const CarillonEmail=(()=>{
         const job=await update(state=>{
           let changed=false;
           for(const item of state.jobs){
+            if(item.status==='queued'&&item.suppressAfterLease&&(!item.leaseUntil||item.leaseUntil<=now)){item.status='suppressed';state.notice='Duplicate pending alert emails were suppressed.';changed=true;}
             if(item.status==='queued'&&now-item.createdAt>7*86400000){item.status='failed';state.notice='An unsent email expired after seven days. Generate a fresh report.';changed=true;}
           }
           const item=state.jobs.find(item=>item.status==='queued'&&item.endpoint===transport.url&&item.nextAttempt<=now&&(!item.leaseUntil||item.leaseUntil<=now));
@@ -126,13 +165,24 @@ const CarillonEmail=(()=>{
     async function test(){
       await enqueue('test',api.plan().mail?.test_recipient,api.plan().name+' — Test Message','The Carillon iPad email sending connection is working.');
     }
-    async function alert(text){
+    async function alert(text,key=text){
       const mail=api.plan()?.mail||{};
       if(!Number(mail.email_enabled)||!mail.email_recipients)return;
       try{
         settings(mail);
-        await enqueue('alert',mail.email_recipients,api.plan().name+' — iPad alert',new Date().toLocaleString()+'\n\n'+text);
+        const conditionKey=String(key||text);
+        if(conditionKey.length>512)throw Error('The alert condition identifier is too long.');
+        await enqueue('alert',mail.email_recipients,api.plan().name+' — iPad alert',new Date().toLocaleString()+'\n\n'+text,
+          undefined,api.emailRevision(),conditionKey);
       }catch(error){message('Alert email could not be queued: '+error.message);}
+    }
+    async function clearAlert(key){
+      try{
+        await update(state=>{
+          if(!Array.isArray(state.activeAlerts)||!state.activeAlerts.some(condition=>condition.key===String(key)))return unchanged;
+          state.activeAlerts=state.activeAlerts.filter(condition=>condition.key!==String(key));
+        },true,api.emailRevision());
+      }catch(error){message('Alert recovery state could not be saved: '+error.message);}
     }
     async function tick(now=new Date()){
       const elapsed=performance.now();
@@ -155,7 +205,7 @@ const CarillonEmail=(()=>{
       await update(state=>{for(const job of state.jobs)if(['failed','queued'].includes(job.status)&&(!job.leaseUntil||job.leaseUntil<=Date.now())){job.status='queued';job.nextAttempt=0;job.leaseUntil=0;}state.notice='Retry requested. Uncertain messages will not be resent automatically.';});
       await flush();await show();
     }
-    return {test,report,alert,tick,show,retry};
+    return {test,report,alert,clearAlert,tick,show,retry};
   }
   return {init,settings,recipients};
 })();

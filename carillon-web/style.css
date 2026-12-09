@@ -617,3 +617,51 @@ body.carillonBlackout {
   -webkit-tap-highlight-color:transparent;
   touch-action:none;
 }
+/* Keep the iPad workspace inside the screen; lists and editor fields scroll. */
+@media (min-width:711px) {
+  .layout {height:calc(100dvh - 48px);min-height:0;}
+  main {height:calc(100dvh - 48px);min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:.4rem;padding:.4rem .6rem;}
+  aside {min-height:0;padding:.4rem;}
+  aside>strong {font-size:clamp(16px,1.16rem,21px);}
+  nav {margin-top:.5rem;min-height:0;gap:2px;}
+  nav button {min-height:30px;font-size:max(12px,min(.9rem,16px));line-height:1.1;}
+  .todayButton {padding:.3rem 0;margin-bottom:.2rem;}
+  .sidefoot {padding:.35rem .2rem;font-size:max(11px,min(.8rem,14px));overflow-wrap:anywhere;}
+  header {min-width:0;}
+  header>div:first-child {min-width:0;}
+  h1 {font-size:clamp(20px,2.25vw,28px);}
+  h2 {font-size:clamp(18px,2vw,25px);}
+  .topActions {display:grid;grid-template-columns:auto auto;gap:.2rem;font-size:max(12px,.85rem);}
+  .topActions .toggle {grid-column:1/-1;}
+  .cards section,.pane,.transport {padding:.4rem .55rem;}
+  .cards {gap:.4rem;}
+  .work {gap:.5rem;}
+  .songsPane {gap:.3rem;}
+  .listLabels {padding:.3rem;}
+  #fields {gap:.4rem;}
+  #fields>* {flex-shrink:0;}
+  .week label {flex-direction:column;justify-content:center;min-height:38px;font-size:max(11px,.8rem);}
+  .week input {width:16px;height:16px;}
+  .editActions {gap:.2rem;margin-top:.3rem;}
+  .editActions button,.paneTitle button,.pager button,.buttons button {min-height:32px;min-width:32px;padding:.3em .45em;}
+  .transport {gap:.5rem;}
+  .volume {padding-left:.5rem;}
+  footer {font-size:max(10px,.75rem);}
+  button,input:not([type=checkbox]):not([type=range]),select {min-height:30px;}
+  #fields input {min-height:30px;}
+}
+/* A rule has one settings line and a complete seven-day line on an iPad. */
+@media (min-width:711px) and (max-width:1200px) {
+  #silencePanel .gridScroll {overflow-x:hidden;}
+  #silencePanel .editGrid,#silencePanel thead,#silenceRows {display:block;width:100%;}
+  #silencePanel thead {position:sticky;top:0;z-index:2;background:var(--card);}
+  #silencePanel tr {display:grid;grid-template-columns:repeat(14,minmax(0,1fr));width:100%;}
+  #silencePanel th,#silencePanel td {min-width:0;padding:.2rem;}
+  #silencePanel th:nth-child(1),#silencePanel td:nth-child(1),#silencePanel th:nth-child(2),#silencePanel td:nth-child(2) {grid-column:span 1;}
+  #silencePanel th:nth-child(3),#silencePanel td:nth-child(3),#silencePanel th:nth-child(4),#silencePanel td:nth-child(4),#silencePanel th:nth-child(5),#silencePanel td:nth-child(5) {grid-column:span 4;}
+  #silencePanel th:nth-child(n+6),#silencePanel td:nth-child(n+6) {grid-column:span 2;text-align:center;}
+  #silencePanel input[data-key=label] {min-width:0;}
+  #silencePanel input[type=time] {font-size:14px;min-width:0;padding:.3em .15em;}
+  #silencePanel th {position:static;font-size:max(12px,.8rem);}
+  #silencePanel input[type=checkbox] {width:18px;height:18px;}
+}

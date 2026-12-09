@@ -32,23 +32,15 @@
 <p id="adminPaused" hidden>Stop playback and the schedule to edit settings.</p>
 <section id="schedulePanel" hidden><ol id="today"></ol></section><section id="history" hidden><ol id="log"></ol></section><section id="groupsPanel" role="tabpanel" aria-labelledby="tab-groupsPanel" hidden><button id="calcGroups">Recalculate dates for upcoming year</button> Custom group names and dates are preserved.<div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Group</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Play time</th></tr></thead><tbody id="groupRows"></tbody></table></div></section><section id="silencePanel" role="tabpanel" aria-labelledby="tab-silencePanel" hidden><p>Twelve reusable rules. Overnight rules use the starting weekday. Equal start and end is inactive.</p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">ID</th><th scope="col">On</th><th scope="col">Purpose</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr></thead><tbody id="silenceRows"></tbody></table></div></section>
 
-<section id="randomPanel" role="tabpanel" aria-labelledby="tab-randomPanel" hidden><p>Slot 1 is the fallback. Slots 2–7 repeat every year. The first matching slot wins.</p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Slot</th><th scope="col">Music directory</th><th scope="col">Choose MP3s</th><th scope="col">From (month/day)</th><th scope="col">Until (month/day)</th></tr></thead><tbody id="randomRows"></tbody></table></div><input hidden id="poolFiles" type="file" multiple accept=".mp3,audio/mpeg"><p id="poolCount"></p><button id="addGenerator">Add Random Music Generator to playlist</button></section>
+<section id="randomPanel" role="tabpanel" aria-labelledby="tab-randomPanel" hidden><p>Slot 1 is the fallback. Slots 2–7 repeat every year. The first matching slot wins. Scheduled recordings in the matching folder are reused automatically.</p><p id="randomStatus" role="status"></p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Slot</th><th scope="col">Collection / folder</th><th scope="col">Add recordings</th><th scope="col">From (month/day)</th><th scope="col">Until (month/day)</th></tr></thead><tbody id="randomRows"></tbody></table></div><input hidden id="poolFiles" type="file" multiple accept=".mp3,audio/mpeg"><p id="poolCount"></p><button id="addGenerator">Add Random Music Generator to playlist</button></section>
 <section id="reportsPanel" role="tabpanel" aria-labelledby="tab-reportsPanel" hidden>
-<div class="adminColumns" id="emailFields"><div><h3>Automatic email delivery</h3>
-<label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev"></label>
-<label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
-<p>Paste the gateway access key from your private iPad email setup file. The Gmail app password is already configured in the sending gateway.</p>
-<p>Reports are sent as email text through the separate Gmail sending gateway. Mail does not need to open.</p>
-<details><summary>Imported Gmail settings</summary>
-<label>SMTP host<input id="smtp_host" type="text" readonly></label>
-<label>SMTP port (STARTTLS)<input id="smtp_port" type="number" readonly></label>
-<label>Sender email<input id="email_user" type="text" readonly></label>
-<label>Sender display name<input id="from_address" type="text" readonly></label>
-<p>The Gmail app password is configured in the sending gateway.</p></details></div>
-<div><h3>Recipients and reports</h3>
+<div id="emailFields"><h3>Email delivery</h3>
+<p id="emailConnectionStatus" role="status">Checking email connection settings…</p>
+<div class="adminColumns"><div>
 <label class="check"><input type="checkbox" id="email_enabled"> Enable email</label>
 <label>Alert recipients<input id="email_recipients" type="text"></label>
 <label>Test recipient<input id="test_recipient" type="text"></label>
+</div><div>
 <label>Morning report recipients<input id="morning_report_recipients" type="text"></label>
 <label>Morning report time on this iPad<input id="morning_time" type="time" step="60" value="05:00"></label>
 <p>Leave the time blank to disable morning delivery. Keep Carillon visible and awake. Saved pending messages retry when the app is online.</p>
@@ -56,6 +48,20 @@
 <button id="testMorning" type="button">Send test morning report…</button>
 <button id="previewReport" type="button">Preview report</button>
 <p id="composeInfo" role="status"></p></div></div>
+<details id="emailConnectionSetup"><summary>Connection setup</summary>
+<p>These settings are normally entered once by the person setting up Carillon. Existing saved connection settings remain in use.</p>
+<div class="adminColumns"><div>
+<label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev"></label>
+<label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
+<p>Paste the gateway access key from your private iPad email setup file. The Gmail app password is already configured in the sending gateway.</p>
+</div><div>
+<details><summary>Imported Gmail settings</summary>
+<label>SMTP host<input id="smtp_host" type="text" readonly></label>
+<label>SMTP port (STARTTLS)<input id="smtp_port" type="number" readonly></label>
+<label>Sender email<input id="email_user" type="text" readonly></label>
+<label>Sender display name<input id="from_address" type="text" readonly></label>
+<p>The Gmail app password is configured in the sending gateway.</p></details></div></div></details>
+</div>
 <p id="emailDeliveryStatus" role="status">Email delivery is not configured.</p>
 <button id="retryEmail" type="button">Retry pending email</button>
 <details id="reportPreview"><summary>Daily report</summary><h3>Daily report</h3>
@@ -83,9 +89,9 @@
 <section id="themePanel" role="tabpanel" aria-labelledby="tab-themePanel" hidden><label>Color palette<select id="theme"><option data-canvas="#EFF3F6" data-ink="#173650" data-card="#E3EDF5" data-surface="#FFFFFF" data-accent="#D87732">Porcelain Blue</option><option data-canvas="#F4EEDF" data-ink="#4D3825" data-card="#EFE3CC" data-surface="#FFFCF6" data-accent="#D87732">Warm Parchment</option><option data-canvas="#BBD1F3" data-ink="#183560" data-card="#E4EDF9" data-surface="#FFFFFF" data-accent="#2E6DD4">Cobalt Harbor</option><option data-canvas="#223A63" data-ink="#EEF5F7" data-card="#34527D" data-surface="#3A5B8A" data-accent="#3FA4F4">Royal Current</option><option data-canvas="#B6E0D3" data-ink="#114639" data-card="#E4F5EE" data-surface="#FAFFFD" data-accent="#13916E">Emerald Glass</option><option data-canvas="#EBCBB8" data-ink="#60301C" data-card="#F8E9DF" data-surface="#FFF8F4" data-accent="#B8582E">Copper Dawn</option><option data-canvas="#CDC6F0" data-ink="#2D2463" data-card="#EEE9F9" data-surface="#FFFCFF" data-accent="#604EC9">Indigo Velvet</option><option data-canvas="#EBBFD0" data-ink="#601F3A" data-card="#F9E8EF" data-surface="#FFFAFC" data-accent="#B53666">Cranberry Silk</option><option data-canvas="#B4D7E2" data-ink="#143F4E" data-card="#E2F1F6" data-surface="#FAFEFF" data-accent="#187696">Atlantic Teal</option><option data-canvas="#2C2D36" data-ink="#F5F0EA" data-card="#3D4556" data-surface="#334059" data-accent="#E59A47">Midnight Copper</option><option data-canvas="#DEDBBF" data-ink="#2D482C" data-card="#F0ECD9" data-surface="#FAFDF8" data-accent="#BC9235">Pine Gold</option><option data-canvas="#29374D" data-ink="#F1F6FA" data-card="#394A61" data-surface="#3B4A63" data-accent="#5C8EE2">Graphite Ice</option><option data-canvas="#B8D5C7" data-ink="#1D3D2F" data-card="#E5F0E9" data-surface="#F9FDFA" data-accent="#267854">Verdant Slate</option></select></label>
 <form id="customColors"><div class="pair"><label>Custom background (#RRGGBB)<input type="text" maxlength="7" id="customBg"></label><label>Custom text (#RRGGBB)<input type="text" maxlength="7" id="customInk"></label></div><button>Apply custom colors</button> <button id="resetColors" type="button">Restore palette colors</button></form></section>
 <section id="fontsPanel" role="tabpanel" aria-labelledby="tab-fontsPanel" hidden>
-<div class="pair"><label>Font<select id="fontFamily"></select></label><label>Size<select id="fontSize"></select></label></div>
+<div class="pair"><label>Font<select id="fontFamily"></select></label><label>Size (pixels)<select id="fontSize"></select></label></div>
 <p id="fontSample">Morning Chimes — 10/1 — 12:00:00</p>
-<p>Fonts available on this device are used. Other choices use the system font.</p>
+<p>Sizes 6–20 are available. Choices marked “system fallback” use the system font when the named font is unavailable. Fit warnings do not prevent saving your choice.</p>
 <button id="checkFont">Check fit on this screen</button> <button id="applyFont">Apply checked font</button> <button id="defaultFont">Restore defaults</button>
 <p id="fontResult" role="status"></p></section>
 <section id="helpPanel" hidden><p>Select a song and tap Play. To schedule it, choose its days and play times, tap Save, then turn on Schedule enabled. Enabling the schedule sounds a short confirmation chime.</p><p>Use Add files to choose MP3s. Added MP3s are saved on this iPad for playback after reopening. After a restart, tap Resume bells if the schedule was on. Keep the iPad awake with the playlist visible while the schedule runs.</p></section>

@@ -6,12 +6,16 @@ const OperatorTools=(()=>{
     const slots=(plan.rotation||[]).slice().sort((a,b)=>a.slot-b.slot);
     const day=BellSchedule.dateKey(now).slice(5);
     const matched=slots.find(row=>{
-      if(row.slot===1||!row.folder||!row.start||!row.end)return false;
-      const start=ChurchDatabase.dateValue(row.start).slice(5),end=ChurchDatabase.dateValue(row.end).slice(5);
+      if(Number(row.slot)===1||!String(row.folder||'').trim()||!row.start||!row.end)return false;
+      const values=[row.start,row.end].map(value=>{
+        const annual=/^(\d{1,2})[\/-](\d{1,2})$/.exec(String(value).trim());
+        return ChurchDatabase.dateValue(annual?'2000-'+annual[1]+'-'+annual[2]:value).slice(5);
+      });
+      const [start,end]=values;
       return start<=end?day>=start&&day<=end:day>=start||day<=end;
     });
     if(matched)return matched;
-    const first=slots.find(r=>r.slot===1);
+    const first=slots.find(r=>Number(r.slot)===1);
     return first?.folder?first:{slot:1,folder:plan.fallbackFolder||''};
   }
   function init(api){
@@ -26,6 +30,11 @@ const OperatorTools=(()=>{
     }).then(s=>{if(s)message(s);}).catch(e=>message(e.message));
     function draw(){
       if(!$('overlay').hidden&&!$('clockPanel').hidden)BellClock.draw($('clockFace'),get().handStyle||0,new Date());
+      if(!$('overlay').hidden&&!$('randomPanel').hidden){
+        const row=activeSlot(get(),new Date()),count=api.poolKeys(row.folder).length;
+        $('randomStatus').textContent='Active today: '+(row.folder||'No collection configured')+' (slot '+row.slot+'). '+count+' recording'+(count===1?'':'s')+' ready.'+
+          (count?'':' Choose MP3s for this collection, or link its scheduled recordings.');
+      }
     }
     function open(panel){
       message('');document.querySelector('.dialog').classList.toggle('wideClock',panel==='clockPanel');

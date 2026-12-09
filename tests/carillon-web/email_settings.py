@@ -89,6 +89,10 @@ with sync_playwright() as pw:
             expect(page.locator("#overlay").get_by_role("button", name="Save and close", exact=True)).to_have_count(1)
 
         reports()
+        expect(page.locator("#gateway_url")).to_be_hidden()
+        expect(page.locator("#gateway_key")).to_be_hidden()
+        expect(page.locator("#email_enabled")).to_be_visible()
+        page.locator("#emailConnectionSetup > summary").tap()
         expect(page.get_by_text("Paste the gateway access key from your private iPad email setup file. The Gmail app password is already configured in the sending gateway.", exact=True)).to_be_visible()
         page.fill("#gateway_url", gateway)
         page.fill("#gateway_key", wrong_key)
@@ -149,6 +153,7 @@ with sync_playwright() as pw:
         expect(page.locator("#test_recipient")).to_have_value("operator@example.org")
 
         # A database revision conflict must be visible, preserve the key, and allow discard.
+        page.locator("#emailConnectionSetup > summary").tap()
         page.fill("#gateway_key", valid_key + "-pending")
         page.evaluate("""async()=>{
           const db=await ChurchStore.open(ChurchStore.original);
@@ -173,6 +178,7 @@ with sync_playwright() as pw:
         expect(page.locator("#gateway_key")).to_have_value(valid_key)
 
         # Exercise a real save rejection from IndexedDB, then leave without hidden errors.
+        page.locator("#emailConnectionSetup > summary").tap()
         page.fill("#gateway_key", valid_key + "-storage-test")
         page.evaluate("""()=>{
           const original=IDBDatabase.prototype.transaction;
