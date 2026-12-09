@@ -31,7 +31,32 @@
 <button type="button" role="tab" id="tab-databasePanel" aria-controls="databasePanel" aria-selected="false" tabindex="-1">Database</button>
 </div>
 <p id="adminPaused" hidden>Stop playback and the schedule to edit settings.</p>
-<section id="schedulePanel" hidden><ol id="today"></ol></section><section id="history" hidden><ol id="log"></ol></section><section id="groupsPanel" role="tabpanel" aria-labelledby="tab-groupsPanel" hidden><button id="calcGroups">Recalculate dates for upcoming year</button> Custom group names and dates are preserved.<div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Group</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Play time</th></tr></thead><tbody id="groupRows"></tbody></table></div></section><section id="silencePanel" role="tabpanel" aria-labelledby="tab-silencePanel" hidden><p>Twelve reusable rules. Overnight rules use the starting weekday. Equal start and end is inactive.</p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">ID</th><th scope="col">On</th><th scope="col">Purpose</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr></thead><tbody id="silenceRows"></tbody></table></div></section>
+<section id="schedulePanel" hidden><ol id="today"></ol></section><section id="history" hidden><ol id="log"></ol></section><section id="groupsPanel" role="tabpanel" aria-labelledby="tab-groupsPanel" hidden><button id="calcGroups">Recalculate dates for upcoming year</button> Custom group names and dates are preserved.<div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Group</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Play time</th></tr></thead><tbody id="groupRows"></tbody></table></div></section><section id="silencePanel" role="tabpanel" aria-labelledby="tab-silencePanel" hidden>
+<div id="silenceEditor">
+<div class="silenceIdentity">
+<label for="silenceWindow">Silence window<select id="silenceWindow"></select></label>
+<label for="silencePurpose">Purpose<input id="silencePurpose" type="text" maxlength="160"></label>
+</div>
+<label class="silenceEnable" for="silenceEnabled"><input id="silenceEnabled" type="checkbox"> Enable this silence window</label>
+<div class="silenceTimes">
+<label for="silenceStart">Start time<input id="silenceStart" type="time" step="1"></label>
+<label for="silenceEnd">End time<input id="silenceEnd" type="time" step="1"></label>
+</div>
+<fieldset class="silenceDays"><legend>Silence Days</legend>
+<div>
+<button type="button" data-silence-day="0" aria-pressed="false">Mon</button>
+<button type="button" data-silence-day="1" aria-pressed="false">Tue</button>
+<button type="button" data-silence-day="2" aria-pressed="false">Wed</button>
+<button type="button" data-silence-day="3" aria-pressed="false">Thu</button>
+<button type="button" data-silence-day="4" aria-pressed="false">Fri</button>
+<button type="button" data-silence-day="5" aria-pressed="false">Sat</button>
+<button type="button" data-silence-day="6" aria-pressed="false">Sun</button>
+</div></fieldset>
+<p id="silenceSummary" role="status"></p>
+<p class="hint">For overnight windows, Silence Days are the days silence begins. Equal start and end times are inactive. Save applies your changes to all windows.</p>
+<button id="clearRule" type="button">Clear window</button>
+</div>
+</section>
 
 <section id="randomPanel" role="tabpanel" aria-labelledby="tab-randomPanel" hidden><p>Slot 1 is the fallback. Slots 2–7 repeat every year. The first matching slot wins. Scheduled recordings in the matching folder are reused automatically.</p><p id="randomStatus" role="status"></p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Slot</th><th scope="col">Collection / folder</th><th scope="col">Add recordings</th><th scope="col">From (month/day)</th><th scope="col">Until (month/day)</th></tr></thead><tbody id="randomRows"></tbody></table></div><input hidden id="poolFiles" type="file" multiple accept=".mp3,audio/mpeg"><p id="poolCount"></p><button id="addGenerator">Add Random Music Generator to playlist</button></section>
 <section id="reportsPanel" role="tabpanel" aria-labelledby="tab-reportsPanel" hidden>
@@ -98,7 +123,7 @@
 <button id="checkFont">Check fit on this screen</button> <button id="applyFont">Apply checked font</button> <button id="defaultFont">Restore defaults</button>
 <p id="fontResult" role="status"></p></section>
 <section id="helpPanel" hidden><p>Select a song and tap Play. To schedule it, choose its days and play times, tap Save, then turn on Schedule enabled. Enabling the schedule sounds a short confirmation chime.</p><p>Use Add files to choose MP3s. Added MP3s are saved on this iPad for playback after reopening. After a restart, tap Resume bells if the schedule was on. Keep the iPad awake with the playlist visible while the schedule runs.</p></section>
-<div id="gridNav" hidden><button data-move="first">First</button> <button data-move="previous">Previous</button> <button data-move="next">Next</button> <button data-move="last">Last</button> <button id="addGroup">Add group</button> <button id="deleteGroup">Delete group</button> <button id="clearRule">Clear selected window</button></div>
+<div id="gridNav" hidden><button data-move="first">First</button> <button data-move="previous">Previous</button> <button data-move="next">Next</button> <button data-move="last">Last</button> <button id="addGroup">Add group</button> <button id="deleteGroup">Delete group</button></div>
 <p id="toolsMessage" role="status" tabindex="-1" hidden></p>
 <div id="pendingClose" hidden role="group" aria-label="Pending changes"><p>Save administration changes before closing?</p><button id="saveAndClose" type="button">Save and close</button> <button id="discardAndClose" type="button">Discard and close</button> <button id="keepEditing" type="button">Keep editing</button></div><div id="adminFooter" class="adminFooter"><span id="pendingChanges"></span><button id="cancelAdmin" type="button" hidden>Cancel changes</button><button class="primary" id="saveAdmin" type="button" hidden>Save</button><button id="closePanel" type="button">Close</button></div></div></div>
 <section id="exited" hidden><h1>Westminster Chimes and Carillon Bells</h1><p>Playback and scheduling are stopped.</p><button id="return">Return to playlist</button></section>

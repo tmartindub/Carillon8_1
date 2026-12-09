@@ -1,11 +1,11 @@
 'use strict';
 const V9Editor=(()=>{
   const $=id=>document.getElementById(id);
-  const grids={groupsPanel:'groupRows',randomPanel:'randomRows',silencePanel:'silenceRows'};
+  const grids={groupsPanel:'groupRows',randomPanel:'randomRows'};
   const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const dates=['ash_wed_begin','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
   const mailKeys=['smtp_host','smtp_port','email_user','from_address','email_recipients','test_recipient','morning_report_recipients','gateway_url','gateway_key','morning_time'];
-  const editable=['systemPanel','reportsPanel','handsPanel',...Object.keys(grids)];
+  const editable=['systemPanel','reportsPanel','handsPanel','silencePanel',...Object.keys(grids)];
   function cell(row,child){const td=row.insertCell();if(typeof child==='string')td.textContent=child;else td.append(child);}
   function field(row,key,label,type,value){
     const input=document.createElement('input');
@@ -34,6 +34,7 @@ const V9Editor=(()=>{
   function init(api,refreshReport){
     const dirty=new Set(),loaded=new Set(),pendingFiles=new Map(),selection=new Map();
     let active='',style=0,locked=false,browseRow=null;
+    let silenceRules=[],silenceIndex=0;
     const message=(text,attention=false)=>{
       const notice=$('toolsMessage');notice.textContent=text;notice.hidden=!text;
       notice.setAttribute('role',attention?'alert':'status');
@@ -42,6 +43,7 @@ const V9Editor=(()=>{
     function mark(panel){dirty.add(panel);$('pendingChanges').textContent='Changes remain pending until Save.';}
     function begin(){
       dirty.clear();loaded.clear();selection.clear();pendingFiles.clear();$('pendingChanges').textContent='';
+      silenceRules=[];
       $('pendingClose').hidden=true;$('adminFooter').hidden=false;$('composeInfo').textContent='';$('reportPreview').open=false;
     }
     function pick(row){
@@ -67,12 +69,26 @@ const V9Editor=(()=>{
       button.onclick=()=>{browseRow=row;$('poolFiles').click();};cell(row,button);
       field(row,'start','From month/day','text',monthDay(r.start));field(row,'end','Until month/day','text',monthDay(r.end));
     }
-    function ruleRow(id,r={}){
-      const row=addRow($('silenceRows'));row.ruleId=id;cell(row,String(id));
-      field(row,'enabled','Window enabled','checkbox',r.enabled??!!r.start);
-      field(row,'label','Purpose','text',r.label??'Silence Window '+id);
-      for(const k of ['start','end'])field(row,k,k,'time',BellSchedule.timeValue(r[k]));
-      weekdays.forEach((day,i)=>field(row,day,day,'checkbox',r.days?.[i]));
+    function captureSilence(){
+      const rule=silenceRules[silenceIndex];if(!rule)return;
+      Object.assign(rule,{label:$('silencePurpose').value,enabled:$('silenceEnabled').checked,
+        start:$('silenceStart').value,end:$('silenceEnd').value,
+        days:Array.from($('silenceEditor').querySelectorAll('[data-silence-day]'),button=>button.getAttribute('aria-pressed')==='true')});
+      $('silenceWindow').options[silenceIndex].textContent='Window '+rule.id+' — '+(rule.label.trim()||'Not in use');
+      const days=weekdays.filter((day,index)=>rule.days[index]);
+      $('silenceSummary').textContent=!rule.enabled?'This silence window is disabled.':
+        !rule.start||!rule.end?'Choose a start and end time.':
+        rule.start===rule.end?'Equal Start and End times leave this window inactive.':
+        !days.length?'Choose at least one silence day to make this window active.':
+        (days.length===7?'Every day':days.join(', '))+', '+rule.start+' to '+rule.end+(rule.end<rule.start?' the following day.':'.');
+    }
+    function showSilence(){
+      const rule=silenceRules[silenceIndex];if(!rule)return;
+      $('silenceWindow').value=String(rule.id);
+      $('silencePurpose').value=rule.label;$('silenceEnabled').checked=rule.enabled;
+      $('silenceStart').value=rule.start;$('silenceEnd').value=rule.end;
+      for(const button of $('silenceEditor').querySelectorAll('[data-silence-day]'))button.setAttribute('aria-pressed',String(rule.days[Number(button.dataset.silenceDay)]));
+      captureSilence();
     }
     function load(panel){
       const plan=api.plan();
@@ -86,15 +102,22 @@ const V9Editor=(()=>{
         $('email_enabled').checked=!!Number(mail.email_enabled);
       }
       if(panel==='handsPanel'){style=plan.handStyle||0;drawHands();}
+      if(panel==='silencePanel'){
+        const rules=new Map(plan.rules.map((rule,index)=>[Number(rule.id)||index+1,rule]));
+        const ids=new Set([...Array.from({length:12},(_,index)=>index+1),...rules.keys()]);
+        silenceRules=[...ids].sort((a,b)=>a-b).map(id=>{
+          const rule=rules.get(id)||{};
+          return {...rule,id,label:rule.label??'Silence Window '+id,enabled:rule.enabled??!!rule.start,
+            start:BellSchedule.timeValue(rule.start),end:BellSchedule.timeValue(rule.end),days:weekdays.map((day,index)=>!!rule.days?.[index])};
+        });
+        silenceIndex=Math.min(silenceIndex,silenceRules.length-1);
+        $('silenceWindow').replaceChildren(...silenceRules.map(rule=>new Option('Window '+rule.id+' — '+(rule.label.trim()||'Not in use'),String(rule.id))));
+        showSilence();return;
+      }
       const body=$(grids[panel]);if(!body)return;
       body.replaceChildren();
       if(panel==='groupsPanel')for(const g of plan.groups||[])groupRow(g);
       if(panel==='randomPanel')for(let i=1;i<=7;i++)randomRow(i,(plan.rotation||[]).find(r=>Number(r.slot)===i)||{folder:i===1?plan.fallbackFolder:''});
-      if(panel==='silencePanel'){
-        const rules=new Map(plan.rules.map((r,i)=>[r.id||i+1,r]));
-        const ids=new Set([...Array.from({length:12},(_,i)=>i+1),...rules.keys()]);
-        for(const id of [...ids].sort((a,b)=>a-b))ruleRow(id,rules.get(id));
-      }
       if(body.rows.length)pick(body.rows[0]);
     }
     function collect(){
@@ -137,11 +160,14 @@ const V9Editor=(()=>{
         if(pendingFiles.has(row)&&!folder)throw Error('Enter a collection name for the selected MP3s.');
         return {slot:Number(row.dataset.slot),folder,start,end};
       });
-      if(dirty.has('silencePanel'))next.rules=Array.from($('silenceRows').rows,row=>{
-        const start=BellSchedule.timeValue(val(row,'start')),end=BellSchedule.timeValue(val(row,'end')),enabled=val(row,'enabled');
-        if(enabled&&(!start||!end))throw Error('Enabled silence windows need start and end times.');
-        return {id:row.ruleId,label:val(row,'label'),start,end,enabled,days:weekdays.map(d=>val(row,d))};
-      });
+      if(dirty.has('silencePanel')){
+        captureSilence();
+        next.rules=silenceRules.map((rule,index)=>{
+          const start=BellSchedule.timeValue(rule.start),end=BellSchedule.timeValue(rule.end);
+          if(rule.enabled&&(!start||!end)){silenceIndex=index;$('tab-silencePanel').click();showSilence();throw Error('Window '+rule.id+' needs both Start and End times while enabled.');}
+          return {...rule,label:rule.label.trim()||'Silence Window '+rule.id,start,end,days:rule.days.slice()};
+        });
+      }
       if(dirty.has('handsPanel'))next.handStyle=style;
       return next;
     }
@@ -178,8 +204,16 @@ const V9Editor=(()=>{
       b.value=i;span.textContent=name;b.append(canvas,span);b.onclick=()=>{style=i;mark('handsPanel');drawHands();};$('handGallery').append(b);
     });
     for(const panel of editable){
-      $(panel).addEventListener('input',e=>{if(e.target.closest('#reportPreview'))return;mark(panel);});
+      $(panel).addEventListener('input',e=>{
+        if(e.target.closest('#reportPreview')||e.target.id==='silenceWindow')return;
+        if(panel==='silencePanel')captureSilence();
+        mark(panel);
+      });
     }
+    $('silenceWindow').onchange=()=>{const id=Number($('silenceWindow').value);captureSilence();silenceIndex=silenceRules.findIndex(rule=>rule.id===id);showSilence();};
+    for(const button of $('silenceEditor').querySelectorAll('[data-silence-day]'))button.onclick=()=>{
+      button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));captureSilence();mark('silencePanel');
+    };
     $('poolFiles').onchange=e=>{
       const files=Array.from(e.target.files);e.target.value='';if(!files.length||!browseRow)return;
       pendingFiles.set(browseRow,files);const name=browseRow.querySelector('[data-key=folder]');
@@ -192,8 +226,8 @@ const V9Editor=(()=>{
       r.remove();selection.delete('groupRows');if($('groupRows').rows.length)pick($('groupRows').rows[0]);mark('groupsPanel');
     };
     $('clearRule').onclick=()=>{
-      const r=selection.get('silenceRows');if(!r)return;
-      for(const e of r.querySelectorAll('input')){if(e.type==='checkbox')e.checked=false;else e.value=e.dataset.key==='label'?'Silence Window '+r.ruleId:'';}
+      const rule=silenceRules[silenceIndex];if(!rule)return;
+      Object.assign(rule,{label:'Silence Window '+rule.id,enabled:false,start:'',end:'',days:weekdays.map(()=>false)});showSilence();
       mark('silencePanel');
     };
     for(const b of $('gridNav').querySelectorAll('[data-move]'))b.onclick=()=>{
@@ -239,8 +273,8 @@ const V9Editor=(()=>{
     $('retryEmail').onclick=()=>api.email.retry().catch(error=>message(error.message));
     function lock(value){
       locked=value;
-      for(const id of ['systemFields','emailFields','groupRows','randomRows','silenceRows','handGallery','gridNav']){
-        for(const e of $(id).querySelectorAll('input,button'))e.disabled=locked;
+      for(const id of ['systemFields','emailFields','groupRows','randomRows','silenceEditor','handGallery','gridNav']){
+        for(const e of $(id).querySelectorAll('input,button,select'))e.disabled=locked;
       }
       $('previewReport').disabled=false;
       for(const id of ['saveAdmin','cancelAdmin','calcGroups','addGenerator'])$(id).disabled=locked;

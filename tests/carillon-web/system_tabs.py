@@ -50,11 +50,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         for size in [14,20]:
             p.evaluate("s=>document.documentElement.style.fontSize=s+'px'",size)
             tab('Silence windows')
-            p.locator('#silenceRows input[data-key=label]').first.fill('Long editable purpose ' * 20)
-            assert p.locator('#silencePanel .gridScroll').evaluate('e=>e.scrollWidth<=e.clientWidth+2')
-            assert p.locator('#silenceRows tr').first.evaluate("""row=>{
-              const area=row.closest('.gridScroll').getBoundingClientRect();
-              return [...row.querySelectorAll('input[type=checkbox]')].length===8&&[...row.querySelectorAll('input[type=checkbox]')].every(e=>{const r=e.getBoundingClientRect();return r.width>=16&&r.left>=area.left&&r.right<=area.right;})&&[...row.querySelectorAll('input[type=time]')].every(e=>e.getBoundingClientRect().width>=120);
+            p.locator('#silencePurpose').fill('Long editable purpose ' * 20)
+            assert p.locator('#silenceEditor').evaluate('e=>e.scrollWidth<=e.clientWidth+2')
+            assert p.locator('#silenceEditor').evaluate("""editor=>{
+              const area=editor.getBoundingClientRect(),days=[...editor.querySelectorAll('[data-silence-day]')];
+              return days.length===7&&days.every(e=>{const r=e.getBoundingClientRect();return r.width>=24&&r.left>=area.left&&r.right<=area.right;})&&[...editor.querySelectorAll('input[type=time]')].every(e=>e.getBoundingClientRect().width>=120);
             }"""), (width,height,size)
             tab('Fonts')
             p.select_option('#fontSize',str(size))

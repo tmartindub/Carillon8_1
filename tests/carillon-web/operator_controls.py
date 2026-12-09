@@ -38,11 +38,11 @@ with sync_playwright() as pw:
         page.click("#closePanel")
 
     panel("silencePanel")
-    page.fill("#silenceRows tr:first-child [data-key=label]", "Quiet hours")
-    page.check("#silenceRows tr:first-child [data-key=enabled]")
-    page.check("#silenceRows tr:first-child [data-key=Mon]")
-    page.fill("#silenceRows tr:first-child [data-key=start]", "23:00:00")
-    page.fill("#silenceRows tr:first-child [data-key=end]", "06:00:00")
+    page.fill("#silencePurpose", "Quiet hours")
+    page.check("#silenceEnabled")
+    page.locator('[data-silence-day="0"]').click()
+    page.fill("#silenceStart", "23:00:00")
+    page.fill("#silenceEnd", "06:00:00")
     page.click("#saveAdmin")
     expect(page.locator("#toolsMessage")).to_have_text("Administration settings saved.")
     assert page.evaluate("""() => BellSchedule.silence({windows:[],rules:[{label:'Quiet hours',days:[true,false,false,false,false,false,false],start:'23:00:00',end:'06:00:00'}]},new Date(2026,11,8,3))""") == "Quiet hours"
