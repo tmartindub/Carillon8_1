@@ -4,7 +4,7 @@ const V9Editor=(()=>{
   const grids={groupsPanel:'groupRows',randomPanel:'randomRows',silencePanel:'silenceRows'};
   const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const dates=['ash_wed_begin','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
-  const mailKeys=['smtp_host','smtp_port','email_user','from_address','email_recipients','test_recipient','morning_report_recipients'];
+  const mailKeys=['smtp_host','smtp_port','email_user','from_address','email_recipients','test_recipient','morning_report_recipients','gateway_url','gateway_key','morning_time'];
   const editable=['systemPanel','reportsPanel','handsPanel',...Object.keys(grids)];
   function cell(row,child){const td=row.insertCell();if(typeof child==='string')td.textContent=child;else td.append(child);}
   function field(row,key,label,type,value){
@@ -34,7 +34,7 @@ const V9Editor=(()=>{
     function mark(panel){dirty.add(panel);$('pendingChanges').textContent='Changes remain pending until Save.';}
     function begin(){
       dirty.clear();loaded.clear();selection.clear();pendingFiles.clear();$('pendingChanges').textContent='';
-      $('pendingClose').hidden=true;$('composeLink').hidden=true;$('composeInfo').textContent='';$('reportPreview').open=false;
+      $('pendingClose').hidden=true;$('composeInfo').textContent='';$('reportPreview').open=false;
     }
     function pick(row){
       const body=row.parentElement;
@@ -106,6 +106,7 @@ const V9Editor=(()=>{
         for(const k of mailKeys)m[k]=$(k).value.trim();
         if(m.smtp_port&&(!/^\d+$/.test(m.smtp_port)||Number(m.smtp_port)<1||Number(m.smtp_port)>65535))throw Error('SMTP port must be between 1 and 65535.');
         for(const k of ['email_recipients','test_recipient','morning_report_recipients'])addressList(m[k]);
+        if(m.email_enabled)CarillonEmail.settings(m);
         next.mail=m;
       }
       if(dirty.has('groupsPanel')){
@@ -200,27 +201,32 @@ const V9Editor=(()=>{
     $('previewReport').onclick=openReport;
     $('reportPreview').ontoggle=()=>{if($('reportPreview').open)refreshReport();};
     $('openReportTab').addEventListener('click',()=>setTimeout(openReport,0));
-    async function compose(morning){
+    async function sendTest(morning){
       if(!await commit())return;
       try{
         const m=api.plan().mail||{};
-        if(!Number(m.email_enabled))throw Error('Enable email before preparing a test.');
+        if(!Number(m.email_enabled))throw Error('Enable email before sending a test.');
         const addresses=addressList(m[morning?'morning_report_recipients':'test_recipient']);
         if(!addresses.length)throw Error('Enter the recipient for this test.');
-        const reportTitle=api.plan().name+(morning?' — Morning Health Report':' — Test Message');
-        const body=morning?'Please see the attached full Carillon Bells system report.':'The Carillon Bells test message was created successfully.';
-        if(morning)openReport();
-        const link=$('composeLink');
-        link.href='mailto:'+addresses.map(encodeURIComponent).join(',')+'?subject='+encodeURIComponent(reportTitle)+'&body='+encodeURIComponent(body);
-        link.hidden=false;$('composeInfo').textContent='To: '+addresses.join(', ')+'. '+(morning?'Save the full report below and attach it in Mail. ':'')+'Review the draft in Mail and tap Send.';
-      }catch(error){$('composeLink').hidden=true;message(error.message);}
+        if(!confirm('Send '+(morning?'the full morning report as email text':'a test message')+' to '+addresses.join(', ')+'?'))return;
+        if(morning)await api.email.report(true);else await api.email.test();
+      }catch(error){message(error.message);}
     }
-    $('emailFields').oninput=()=>{$('composeLink').hidden=true;$('composeInfo').textContent='';};
-    $('testEmail').onclick=()=>compose(false);$('testMorning').onclick=()=>compose(true);
+    $('emailFields').oninput=()=>{$('composeInfo').textContent='';};
+    $('testEmail').onclick=()=>sendTest(false);$('testMorning').onclick=()=>sendTest(true);
+    $('mailReport').onclick=async()=>{
+      if(!await commit())return;
+      try{
+        const mail=api.plan().mail||{},to=CarillonEmail.recipients(mail.morning_report_recipients||mail.test_recipient);
+        if(!confirm('Send the full system report as email text to '+to.join(', ')+'?'))return;
+        await api.email.report();
+      }catch(error){message(error.message);}
+    };
+    $('retryEmail').onclick=()=>api.email.retry().catch(error=>message(error.message));
     function lock(value){
       locked=value;
       for(const id of ['systemFields','emailFields','groupRows','randomRows','silenceRows','handGallery','gridNav']){
-        for(const e of $(id).querySelectorAll('input,button'))e.disabled=locked||e.id==='smtpPassword';
+        for(const e of $(id).querySelectorAll('input,button'))e.disabled=locked;
       }
       $('previewReport').disabled=false;
       for(const id of ['saveAdmin','cancelAdmin','calcGroups','addGenerator'])$(id).disabled=locked;

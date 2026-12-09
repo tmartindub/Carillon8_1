@@ -1,7 +1,6 @@
 """Exercise the v9 operator controls offline, including actual audio playback."""
 import argparse
 import functools
-import re
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -106,7 +105,8 @@ with sync_playwright() as pw:
     panel("reportsPanel")
     page.click("#previewReport")
     expect(page.locator("#reportText")).to_contain_text("0 missing recordings")
-    expect(page.locator("#mailReport")).to_have_attribute("href", re.compile("^mailto:"))
+    expect(page.locator("#mailReport")).to_have_text("Send report as email text…")
+    assert page.locator('a[href^="mailto:"]').count() == 0
     with page.expect_download() as report:
         page.click("#saveReport")
     assert "Played Peal" in Path(report.value.path()).read_text()
@@ -116,4 +116,4 @@ with sync_playwright() as pw:
     expect(page.locator("#handGallery button").nth(18)).to_have_attribute("aria-pressed","true")
     assert not errors, errors
     browser.close()
-    print("PASS weekly and holiday silence, seasonal groups, annual dates, seasonal rotation, restored random audio, all 19 hands, offline clock, report download, and email draft link.")
+    print("PASS weekly and holiday silence, seasonal groups, annual dates, seasonal rotation, restored random audio, all 19 hands, offline clock, report download, and direct email controls.")

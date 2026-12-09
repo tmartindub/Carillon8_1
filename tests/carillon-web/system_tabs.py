@@ -1,7 +1,6 @@
 """Verify all v9 administration tabs at both iPad orientations, including offline state."""
 import argparse
 import functools
-import re
 import sqlite3
 import tempfile
 import threading
@@ -63,29 +62,32 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.fill("#fallbackFolder", "./Random")
     p.uncheck("#logPlayback")
     tab("Email / reports")
-    p.fill("#smtp_host","smtp.example.org")
-    p.fill("#email_user","bells@example.org")
-    p.fill("#from_address","bells@example.org")
+    expect(p.locator("#smtp_host")).to_have_attribute("readonly", "")
+    p.fill("#gateway_url","https://gateway.example.org")
+    p.fill("#gateway_key","test-gateway-key-012345678901234567890123")
     p.fill("#test_recipient","operator@example.org")
     p.fill("#morning_report_recipients","pastor@example.org;deacon@example.org")
     p.check("#email_enabled")
     p.click("#saveAdmin")
     expect(p.locator("#toolsMessage")).to_have_text("Administration settings saved.")
+    p.once("dialog", lambda dialog: dialog.accept())
     p.click("#testEmail")
-    expect(p.locator("#composeLink")).to_have_attribute("href",re.compile("^mailto:operator%40example.org"))
+    expect(p.locator("#emailDeliveryStatus")).to_contain_text("1 pending")
+    p.once("dialog", lambda dialog: dialog.accept())
     p.click("#testMorning")
-    expect(p.locator("#composeLink")).to_have_attribute("href",re.compile("^mailto:pastor%40example.org,deacon%40example.org"))
+    expect(p.locator("#emailDeliveryStatus")).to_contain_text("2 pending")
+    p.click("#previewReport")
     expect(p.locator("#reportText")).to_contain_text("End of full system report.")
     with p.expect_download() as html:
         p.click("#htmlReport")
-    assert "End of full system report." in Path(html.value.path()).read_text()
-    p.fill("#smtp_host","unsaved")
+    assert "End of full system report." in Path(html.value.path()).read_text(encoding="utf-8")
+    p.fill("#gateway_url","https://unsaved.example.org")
     p.click("#closePanel")
     expect(p.locator("#pendingClose")).to_be_visible()
     p.click("#keepEditing")
-    p.fill("#smtp_host","wrong")
+    p.fill("#gateway_url","https://wrong.example.org")
     p.click("#cancelAdmin")
-    expect(p.locator("#smtp_host")).to_have_value("smtp.example.org")
+    expect(p.locator("#gateway_url")).to_have_value("https://gateway.example.org")
     p.reload()
     p.click('nav [data-panel="systemPanel"]')
     expect(p.locator("#orgName")).to_have_value("St Agnes")
@@ -111,7 +113,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         assert text in rendered, text
     with p.expect_download() as download:
         p.click("#saveReport")
-    assert Path(download.value.path()).read_text()==rendered
+    assert Path(download.value.path()).read_text(encoding="utf-8")==rendered
     tab("Fonts")
     expect(p.locator("#fontFamily")).to_have_value("Verdana")
     expect(p.locator("#fontSize")).to_have_value("16")
@@ -123,12 +125,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with sqlite3.connect(target) as db:
         assert db.execute("SELECT LOGGING_STATUS,RAND_SONGS_DIRECTORY,form_bgcolor FROM PL_SETTINGS").fetchone()==(0,"./Random","#eeddbb")
         assert db.execute("SELECT font_family,font_size FROM CarillonWebDisplay").fetchone()==("Verdana",16)
-        assert db.execute("SELECT email_enabled,test_recipient,smtp_host,email_password FROM PL_SETTINGS").fetchone()==(1,"operator@example.org","smtp.example.org",None)
+        assert db.execute("SELECT email_enabled,test_recipient,smtp_host,email_password FROM PL_SETTINGS").fetchone()==(1,"operator@example.org","",None)
+    db.close()
+    assert b"test-gateway-key-012345678901234567890123" not in target.read_bytes()
     p.set_input_files("#analysisFile",str(target))
     expect(p.locator("#sourceReport")).to_contain_text("SQLite quick check: ok")
     with p.expect_download() as report:
         p.click("#saveAnalysis")
-    assert "St Agnes" in Path(report.value.path()).read_text()
+    assert "St Agnes" in Path(report.value.path()).read_text(encoding="utf-8")
     p.set_input_files("#databaseFile", str(target))
     p.click("#useImported")
     expect(p.locator("#overlay")).to_be_hidden()
@@ -140,3 +144,4 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(p.locator("#fontSize")).to_have_value("")
     assert not errors, errors
     print("PASS all nine tabs, keyboard, iPad layouts, saved settings and offline SQLite round trip.")
+    browser.close()

@@ -1,0 +1,72 @@
+# Carillon iPad email gateway
+
+This cloud service belongs only to the experimental iPad edition. It does not install anything on Windows, call the Windows application, alter its database, or use its executable/DLLs. Reports are sent in the plain-text **email body**, with no attachment.
+
+## Hosting and Gmail configuration
+
+Deploy the Worker to a Cloudflare account. The Worker uses its `workers.dev` HTTPS address and a SQLite-backed Durable Object to remember sending outcomes. No custom domain or PHP host is required. Hosting remains subject to Cloudflare's account limits; do not enable a paid plan without the owner's approval.
+
+The existing Gmail account and valid Gmail app password can be reused. The gateway uses Gmail's implicit TLS endpoint on **465**, not the imported Windows STARTTLS setting on 587. This is intentional: the pinned SMTP package treats STARTTLS as optional, whereas implicit TLS guarantees that authentication is never sent over a plaintext connection. Certificate validation is not disabled. The original imported SMTP settings remain unchanged in the iPad's schedule compatibility data.
+
+Public deployment variables in `wrangler.jsonc` specify `smtp.gmail.com`, the sender `churchesite@gmail.com`, and the display name `Westminster Chimes`. These are not credentials. Configure these three secrets through the Cloudflare dashboard or interactive Wrangler prompts:
+
+- `SMTP_PASSWORD`: the Gmail app password, entered privately. Google's display grouping spaces are removed before authentication. Never put it in source code or a command argument.
+- `GATEWAY_KEY`: a securely generated random access key of at least 32 characters. Enter this key in the iPad Email / reports panel. Never include it in a URL.
+- `ALLOWED_RECIPIENTS`: the approved recipient email addresses, separated by commas or semicolons. Include the alert, morning-report, and test recipients you intend to use. The gateway cannot send to other addresses.
+
+Use the package manager available in your development environment:
+
+```text
+pnpm install --frozen-lockfile
+pnpm test
+pnpm check
+pnpm exec wrangler login
+pnpm exec wrangler secret put SMTP_PASSWORD
+pnpm exec wrangler secret put GATEWAY_KEY
+pnpm exec wrangler secret put ALLOWED_RECIPIENTS
+pnpm deploy
+```
+
+For a first deployment, Wrangler may need the Worker created before it can store its secrets. Deploying without secrets is safe: all sending requests fail as unconfigured. Add the three secrets before configuring the iPad or making a test send.
+
+The deployment is not complete until an authorized operator has signed into Cloudflare, configured the secrets and recipients, deployed the Worker, verified its authenticated `/health` endpoint, and explicitly confirmed a test send. Local tests substitute a fake SMTP sender and never send mail. A successful dry run validates packaging only; it does not prove that the cloud account can reach Gmail or that the app password is valid.
+
+## iPad setup
+
+Enter the Worker base HTTPS URL (without `/send`) and gateway access key under Email / reports. Preserve the existing URL of the iPad app and its browser storage. Configure recipients and, if wanted, the morning-report time. The sender's actual email address is `churchesite@gmail.com`; `Westminster Chimes` is its display name.
+
+The browser sends reports while Carillon is open and visible. This service does not bypass Safari suspension, and cannot read an iPad's current schedule or activity log while the browser is suspended. Queued messages use their original creation time and content when retried.
+
+## Delivery contract
+
+`POST /send` accepts JSON with only these fields:
+
+```json
+{
+  "id": "a-stable-unique-message-id",
+  "kind": "report",
+  "createdAt": 1796774400000,
+  "to": ["approved-recipient@example.org"],
+  "subject": "Carillon report",
+  "text": "The complete report text goes here."
+}
+```
+
+Send `Authorization: Bearer <gateway access key>` as a header. Browser CORS allows only `https://tmartindub.github.io`. Supported kinds are `test`, `report`, `morning-test`, `morning`, and `alert`. Message timestamps must be within the previous seven days and no more than five minutes ahead of server time.
+
+- HTTP 200, `{"id":"...","status":"sent"}` means Gmail accepted the message through SMTP. This is not proof that a recipient read it or that final delivery succeeded.
+- A repeated ID with the same content returns the remembered outcome, without another SMTP send. Changing the content while keeping an ID is rejected.
+- HTTP 425 means that ID is already being processed. Retry the identical request later.
+- HTTP 503 with `status: "retry"` means the SMTP connection/authentication did not complete, before any message was submitted. An identical request can safely retry.
+- HTTP 409 with `status: "unknown"` means a send was attempted but acceptance could not be confirmed, or an interrupted attempt remained unresolved. **Do not automatically resend it.** Check Gmail Sent Mail before deciding whether to create a new message.
+- Invalid requests, unapproved recipients, and invalid access keys are rejected. HTTP 429 requests must wait before retrying.
+
+`GET /health` requires the same authentication and returns `{"status":"ready"}` only when the required gateway configuration is present. It does not connect to SMTP or send an email.
+
+## Limits and stored data
+
+Limits are 20 recipients per message, 2 MiB of UTF-8 email text, 3 MiB per HTTP request, 250 subject characters, 10 sending attempts per minute and 100 per UTC day. Gmail's own limits also apply. Message IDs may contain ASCII letters, digits, hyphens and colons, up to 160 characters.
+
+The Durable Object stores message IDs, content hashes, sending status, timestamps, and rate counters. It does not store the report body, SMTP password, or gateway key in delivery records. It preserves outcomes to prevent later duplicate sends. Worker observability is disabled in this project's deployment configuration and the SMTP library's logging is disabled.
+
+There is deliberately no public endpoint for changing SMTP credentials, choosing an arbitrary mail server, uploading attachments, or broadening the recipient allowlist.

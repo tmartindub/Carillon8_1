@@ -33,8 +33,34 @@
 <section id="schedulePanel" hidden><ol id="today"></ol></section><section id="history" hidden><ol id="log"></ol></section><section id="groupsPanel" role="tabpanel" aria-labelledby="tab-groupsPanel" hidden><button id="calcGroups">Recalculate dates for upcoming year</button> Custom group names and dates are preserved.<div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Group</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Play time</th></tr></thead><tbody id="groupRows"></tbody></table></div></section><section id="silencePanel" role="tabpanel" aria-labelledby="tab-silencePanel" hidden><p>Twelve reusable rules. Overnight rules use the starting weekday. Equal start and end is inactive.</p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">ID</th><th scope="col">On</th><th scope="col">Purpose</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr></thead><tbody id="silenceRows"></tbody></table></div></section>
 
 <section id="randomPanel" role="tabpanel" aria-labelledby="tab-randomPanel" hidden><p>Slot 1 is the fallback. Slots 2–7 repeat every year. The first matching slot wins.</p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Slot</th><th scope="col">Music directory</th><th scope="col">Choose MP3s</th><th scope="col">From (month/day)</th><th scope="col">Until (month/day)</th></tr></thead><tbody id="randomRows"></tbody></table></div><input hidden id="poolFiles" type="file" multiple accept=".mp3,audio/mpeg"><p id="poolCount"></p><button id="addGenerator">Add Random Music Generator to playlist</button></section>
-<section id="reportsPanel" role="tabpanel" aria-labelledby="tab-reportsPanel" hidden><div class="adminColumns" id="emailFields"><div><h3>SMTP connection</h3><div class="pair"><label>SMTP host<input id="smtp_host" type="text" ></label><label>SMTP port (STARTTLS)<input id="smtp_port" type="number" min="1" max="65535"></label></div><label>Username<input id="email_user" type="text" ></label><label>From address<input id="from_address" type="text" ></label><label>Password / app password<input id="smtpPassword" type="password" disabled placeholder="Managed in Mail on iPad"></label><p>SMTP settings are saved for v9. On iPad, Mail handles sign-in and sending. Automatic alerts and morning delivery require a sending service.</p></div><div><h3>Recipients and reports</h3><label class="check"><input type="checkbox" id="email_enabled"> Enable email</label><label>Alert recipients<input id="email_recipients" type="text" ></label><label>Test recipient<input id="test_recipient" type="text" ></label><label>Morning report recipients<input id="morning_report_recipients" type="text" ></label><button id="testEmail">Test message…</button> <button id="testMorning">Test morning report…</button> <button id="previewReport">Preview report</button><p id="composeInfo" role="status"></p><a id="composeLink" hidden>Open in Mail</a></div></div><details id="reportPreview"><summary>Full system report</summary><h3>Full system report</h3><button id="refreshReport">Refresh report</button> <button id="saveReport" disabled>Save full report</button> <button id="htmlReport" disabled>Save HTML report</button> <button id="shareReport" hidden>Share full report</button>
-<p id="reportNote">For email, share the report to Mail, or save the file and attach it to an <a id="mailReport">email draft</a>.</p><pre id="reportText"></pre></details></section>
+<section id="reportsPanel" role="tabpanel" aria-labelledby="tab-reportsPanel" hidden>
+<div class="adminColumns" id="emailFields"><div><h3>Automatic email delivery</h3>
+<label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" placeholder="https://carillon-ipad-email.example.workers.dev"></label>
+<label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
+<p>Reports are sent as email text through the separate Gmail sending gateway. Mail does not need to open.</p>
+<details><summary>Imported Gmail settings</summary>
+<label>SMTP host<input id="smtp_host" type="text" readonly></label>
+<label>SMTP port (STARTTLS)<input id="smtp_port" type="number" readonly></label>
+<label>Sender email<input id="email_user" type="text" readonly></label>
+<label>Sender display name<input id="from_address" type="text" readonly></label>
+<p>The Gmail app password is configured in the sending gateway.</p></details></div>
+<div><h3>Recipients and reports</h3>
+<label class="check"><input type="checkbox" id="email_enabled"> Enable email</label>
+<label>Alert recipients<input id="email_recipients" type="text"></label>
+<label>Test recipient<input id="test_recipient" type="text"></label>
+<label>Morning report recipients<input id="morning_report_recipients" type="text"></label>
+<label>Morning report time on this iPad<input id="morning_time" type="time" step="60"></label>
+<p>Leave the time blank to disable morning delivery. Keep Carillon visible and awake. Saved pending messages retry when the app is online.</p>
+<button id="testEmail" type="button">Send test message…</button>
+<button id="testMorning" type="button">Send test morning report…</button>
+<button id="previewReport" type="button">Preview report</button>
+<p id="composeInfo" role="status"></p></div></div>
+<p id="emailDeliveryStatus" role="status">Email delivery is not configured.</p>
+<button id="retryEmail" type="button">Retry pending email</button>
+<details id="reportPreview"><summary>Full system report</summary><h3>Full system report</h3>
+<button id="refreshReport">Refresh report</button> <button id="saveReport" disabled>Save full report</button>
+<button id="htmlReport" disabled>Save HTML report</button> <button id="mailReport" type="button">Send report as email text…</button>
+<p id="reportNote">The complete report is included in the email body. No attachment is needed.</p><pre id="reportText"></pre></details></section>
 <section id="clockPanel" hidden><canvas id="clockFace" width="1680" height="864" role="img" aria-label="Carillon clock"></canvas></section>
 <section id="handsPanel" role="tabpanel" aria-labelledby="tab-handsPanel" hidden><div class="handColumns"><div id="handGallery" aria-label="Clock hand styles"></div><div><h3 id="handName"></h3><div class="faceCrop"><canvas id="handPreview" width="1680" height="864" aria-label="Preview on the Carillon clock face"></canvas></div></div></div></section>
 <p id="toolsMessage" role="status" hidden></p>
@@ -74,4 +100,4 @@
 <p><a href="./">Return to church system</a></p></section>
 
 <button id="blackoutScreen" type="button" hidden aria-label="Exit blackout and show Carillon controls"></button>
-<audio id="player" preload="auto"></audio><noscript>Enable JavaScript to use Carillon Bells.</noscript><script src="schedule.js"></script><script src="overnight.js"></script><script src="library-store.js"></script><script src="database.js"></script><script src="calendar.js"></script><script src="clock.js"></script><script src="report.js"></script><script src="v9-editor.js"></script><script src="operator-tools.js"></script><script src="administration.js"></script><script src="song-scroll.js"></script><script src="music-relink.js"></script><script src="app.js"></script></body></html>
+<audio id="player" preload="auto"></audio><noscript>Enable JavaScript to use Carillon Bells.</noscript><script src="schedule.js"></script><script src="overnight.js"></script><script src="library-store.js"></script><script src="database.js"></script><script src="calendar.js"></script><script src="clock.js"></script><script src="report.js"></script><script src="email.js"></script><script src="v9-editor.js"></script><script src="operator-tools.js"></script><script src="administration.js"></script><script src="song-scroll.js"></script><script src="music-relink.js"></script><script src="app.js"></script></body></html>

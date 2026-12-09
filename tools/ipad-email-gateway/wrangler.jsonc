@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "carillon-ipad-email",
+  "main": "gateway.js",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "vars": {
+    "APP_ORIGIN": "https://tmartindub.github.io",
+    "SMTP_HOST": "smtp.gmail.com",
+    "SMTP_PORT": "465",
+    "SMTP_USER": "churchesite@gmail.com",
+    "SENDER_NAME": "Westminster Chimes"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "MAILBOX", "class_name": "EmailMailbox" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EmailMailbox"] }]
+}

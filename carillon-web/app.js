@@ -250,13 +250,13 @@
       activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
       if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);}
-    }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history(e.message);status(e.message);busy=false;repeats=0;controls();}}
+    }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history(e.message);status(e.message);busy=false;repeats=0;controls();if(!checkMode)operatorApi.email.alert('Scheduled playback failed: '+e.message);}}
   }
   player.onended=()=>{
     if(!busy)return;
     if(repeats>1 && !S.silence(plan,new Date())){
       repeats--;player.currentTime=0;const stamp=generation;
-      player.play().catch(e=>{if(stamp===generation){stop(e.message);history(e.message);}});return;
+      player.play().catch(e=>{if(stamp===generation){stop(e.message);history(e.message);if(!checkMode)operatorApi.email.alert('Repeated playback failed: '+e.message);}});return;
     }
     const ended=activeEvent;activeEvent=null;
     if(ended){
@@ -268,7 +268,7 @@
     if(activeSong)$('playerTitle').textContent='Last played: '+activeSong;
     repeats=0;busy=false;prepareManual();controls();status(armed?'Bells are on.':'Bells stopped.');
   };
-  player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');};
+  player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');if(!checkMode)operatorApi.email.alert('Audio could not be read. Bells stopped.');};
   $('arm').onclick=async()=>{
     if(!armed && dirty){status('Save or cancel the song edits first.');controls();return;}
     if(armed){stop('Bells stopped.');rememberRunning(false);history('Stopped by operator');return;}
@@ -279,7 +279,7 @@
       // Safari needs the first play call within the tap. Respect silence during the confirmation.
       player.muted=userMuted||!!S.silence(plan,new Date());player.src='test-chime.mp3';repeats=0;await player.play();
       if(stamp===generation){const synced=ChurchCalendar.sync(plan);if(synced!==plan)await save(synced);if(stamp!==generation)return;rememberRunning(true);status('Bells are on.');history('Schedule started');}
-    }catch(e){if(stamp===generation)stop('Could not start audio. '+e.message);}
+    }catch(e){if(stamp===generation){stop('Could not start audio. '+e.message);if(!checkMode)operatorApi.email.alert('Could not enable the bell schedule: '+e.message);}}
   };
   async function playSelected(){
     if(!selected||busy||S.silence(plan,new Date())){status('Playback unavailable during a silence window.');return;}
@@ -319,7 +319,7 @@
       if(settings){const special=ChurchCalendar.holyDates(plan.special||{},now);next={...next,special,windows:ChurchDatabase.specialWindows(special),settingsYear:year};}
       if(groups)next={...ChurchCalendar.recalculateGroups(next,now),groupsYear:year};
       await save(next);history('Annual calendar updated.');
-    }catch(e){stop('Calendar update failed. '+e.message);}
+    }catch(e){stop('Calendar update failed. '+e.message);if(!checkMode)operatorApi.email.alert('Calendar update failed. '+e.message);}
     finally{maintenancePending=false;}
   }
   function tick(){
@@ -338,13 +338,13 @@
         current.onsuccess=()=>{if(current.result&&current.result.revision===revision)store.put(gapCount,'checkGaps');};
         tx.onabort=()=>stop('Could not save interruption count. Check stopped.');
       }
-      if(armed)history(discontinuity?'Clock or timer gap. Missed bells skipped.':'New day. Schedule refreshed.');
+      if(armed){history(discontinuity?'Clock or timer gap. Missed bells skipped.':'New day. Schedule refreshed.');if(discontinuity&&!checkMode)operatorApi.email.alert('Clock or timer gap detected. Missed bells were skipped.');}
       if(checkMode && armed)showResults();
     }
     if(checkMode && armed && !busy && now.getTime()>plan.checkpoints[plan.checkpoints.length-1]+10000 && cursor>=events.length){
       stop('Check ended. Review any missing playback below.');showResults();return;
     }
-    refresh(now);if(!armed)return;
+    refresh(now);operatorApi.email.tick(now);if(!armed)return;
     if(S.silence(plan,now)){
       player.muted=true;
       if(busy&&repeats){noteEvent(activeEvent,{error:'Interrupted by silence window'});activeEvent=null;player.pause();busy=false;repeats=0;status('Silence window active.');}
@@ -414,7 +414,7 @@
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden)return;
     endBlackout(false);
-    if(armed||busy){stop('Page left the foreground. Enable the schedule to resume.');history('Stopped when page was hidden');}
+    if(armed||busy){stop('Page left the foreground. Enable the schedule to resume.');history('Stopped when page was hidden');if(!checkMode)operatorApi.email.alert('The iPad page left the foreground. Bells stopped; enable the schedule to resume.');}
   });
   function applyTheme(name){
     const list=$('theme');
@@ -768,8 +768,9 @@
       controls();
     }
   }
-  const operatorTools=OperatorTools.init({
+  const operatorApi={
     plan:()=>plan, save, starter:starterSong, poolKeys,
+    emailDatabase:()=>db,emailEnabled:()=>!checkMode,emailRevision:()=>revision,
     reportHistory(){
       const cutoff=IDBKeyRange.lowerBound(String(Date.now()-30*86400000));
       return new Promise((resolve,reject)=>{
@@ -821,7 +822,9 @@
       }
       return kept+' kept for restart.';
     }
-  });
+  };
+  operatorApi.email=CarillonEmail.init(operatorApi);
+  const operatorTools=OperatorTools.init(operatorApi);
   const admin=Administration.init({showPanel,prepareFontCheck:operatorTools.prepareFontCheck,plan:()=>plan,save,canEdit:()=>!armed&&!busy&&!editingLocked&&canLeave()});
   async function init(){
     if(!checkMode){
@@ -851,6 +854,7 @@
       status('Saved results from the last check. This window is stopped.');
     }
     render();
+    if(!checkMode)operatorApi.email.show().catch(error=>$('emailDeliveryStatus').textContent=error.message);
     const landing=new URLSearchParams(location.search).get('open');
     if(!checkMode&&['system','reports'].includes(landing)){
       window.history.replaceState(null,'','./');

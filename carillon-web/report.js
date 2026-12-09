@@ -94,13 +94,16 @@ const SystemReport = (() => {
     lines.push('','End of full system report.');
     return lines.join('\n');
   }
+  async function text(api){
+    const state=api.reportState();
+    const [history,storage]=await Promise.all([api.reportHistory().catch(()=>null),
+      navigator.storage?.estimate?navigator.storage.estimate().catch(()=>null):null]);
+    return build(state,history,storage);
+  }
   function init(api){
     let generation=0,currentFile=null;
     function ready(file){
       currentFile=file;$('saveReport').disabled=$('htmlReport').disabled=!file;
-      let share=false;
-      try{share=!!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){}
-      $('shareReport').hidden=!share;
     }
     async function refresh(){
       const serial=++generation;ready(null);$('reportText').textContent='Preparing full report…';
@@ -112,7 +115,6 @@ const SystemReport = (() => {
         const text=build(state,history,storage);
         const filename=(state.plan.name.replace(/[^\w.-]+/g,'-').slice(0,64)||'Church')+'-Carillon-report-'+BellSchedule.dateKey(state.now)+'.txt';
         ready(new File([text],filename,{type:'text/plain'}));$('reportText').textContent=text;
-        $('mailReport').href='mailto:?subject='+encodeURIComponent(state.plan.name+' — Carillon Bells full system report')+'&body='+encodeURIComponent('Please see the attached Carillon Bells system report.');
       }catch(error){if(serial===generation)$('reportText').textContent='Could not prepare report. '+error.message;}
     }
     $('refreshReport').onclick=refresh;
@@ -127,12 +129,7 @@ const SystemReport = (() => {
       const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carillon Bells — Full system report</title><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.55 system-ui,sans-serif;max-width:75em;margin:2em auto;padding:1em}</style>'+pre.outerHTML+'</html>';
       download(new Blob([html],{type:'text/html'}),currentFile.name.replace(/\.txt$/,'.html'));
     };
-    $('shareReport').onclick=async()=>{
-      if(!currentFile)return;
-      try{await navigator.share({files:[currentFile],title:'Carillon Bells full system report'});}
-      catch(e){if(e.name!=='AbortError')$('reportNote').textContent='Use Save full report, then attach the saved file in Mail.';}
-    };
     return refresh;
   }
-  return {init};
+  return {init,text};
 })();
