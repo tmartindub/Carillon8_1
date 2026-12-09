@@ -623,7 +623,8 @@ body.carillonBlackout {
   main {height:calc(100dvh - 48px);min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:.4rem;padding:.4rem .6rem;}
   aside {min-height:0;padding:.4rem;}
   aside>strong {font-size:clamp(16px,1.16rem,21px);}
-  nav {margin-top:.5rem;min-height:0;gap:2px;}
+  nav {flex:1;display:flex;flex-direction:column;justify-content:space-evenly;margin-top:.5rem;min-height:0;gap:3px;}
+  nav button {flex:0 0 auto;}
   nav button {min-height:30px;font-size:max(12px,min(.9rem,16px));line-height:1.1;}
   .todayButton {padding:.3rem 0;margin-bottom:.2rem;}
   .sidefoot {padding:.35rem .2rem;font-size:max(11px,min(.8rem,14px));overflow-wrap:anywhere;}
@@ -650,6 +651,10 @@ body.carillonBlackout {
   button,input:not([type=checkbox]):not([type=range]),select {min-height:30px;}
   #fields input {min-height:30px;}
 }
+.morningReportTime {margin:16px 0 20px;}
+.adminColumns .morningReportTime label {margin:0 0 8px;}
+#morning_time {display:block;width:min(100%,210px);margin:0;min-height:44px;font-size:max(14px,1rem);}
+#morningTimeHelp {margin:10px 0 0;line-height:1.4;}
 /* A rule has one settings line and a complete seven-day line on an iPad. */
 @media (min-width:711px) and (max-width:1200px) {
   #silencePanel .gridScroll {overflow-x:hidden;}

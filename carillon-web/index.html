@@ -42,8 +42,10 @@
 <label>Test recipient<input id="test_recipient" type="text"></label>
 </div><div>
 <label>Morning report recipients<input id="morning_report_recipients" type="text"></label>
-<label>Morning report time on this iPad<input id="morning_time" type="time" step="60" value="05:00"></label>
-<p>Leave the time blank to disable morning delivery. Keep Carillon visible and awake. Saved pending messages retry when the app is online.</p>
+<div class="morningReportTime"><label for="morning_time">Morning report time on this iPad</label>
+<input id="morning_time" type="time" step="60" value="05:00" aria-describedby="morningTimeHelp">
+<p id="morningTimeHelp">Leave the time blank to disable morning delivery.</p></div>
+<p>Keep Carillon visible and awake. Saved pending messages retry when the app is online.</p>
 <button id="testEmail" type="button">Send test message…</button>
 <button id="testMorning" type="button">Send test morning report…</button>
 <button id="previewReport" type="button">Preview report</button>
