@@ -78,10 +78,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.click("#testMorning")
     expect(p.locator("#emailDeliveryStatus")).to_contain_text("2 pending")
     p.click("#previewReport")
-    expect(p.locator("#reportText")).to_contain_text("End of full system report.")
+    expect(p.locator("#reportText")).to_contain_text("CARILLON BELLS — DAILY REPORT")
     with p.expect_download() as html:
         p.click("#htmlReport")
-    assert "End of full system report." in Path(html.value.path()).read_text(encoding="utf-8")
+    assert "CARILLON BELLS — DAILY REPORT" in Path(html.value.path()).read_text(encoding="utf-8")
     p.fill("#gateway_url","https://unsaved.example.org")
     p.click("#closePanel")
     expect(p.locator("#pendingClose")).to_be_visible()
@@ -95,7 +95,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(p.locator("#logPlayback")).not_to_be_checked()
     expect(p.locator("#fallbackFolder")).to_have_value("./Random")
     expect(p.locator("#ash_wed_begin")).not_to_have_value("")
-    # The dashboard displays the latest 60 lines. The report must use the full retained log.
+    # The compact report includes only the latest 20 activity entries.
     p.evaluate("""async()=>{
       const db=await ChurchStore.open(ChurchStore.original);
       await new Promise((ok,no)=>{
@@ -106,12 +106,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
       db.close();
     }""")
     p.click("#openReportTab")
-    expect(p.locator("#reportText")).to_contain_text("Retained entries: 75")
+    expect(p.locator("#reportText")).to_contain_text("Activity log — last 20 entries")
     rendered=p.locator("#reportText").text_content()
-    for text in ["St Agnes","Played Bell 0","Played Bell 74","Today's full schedule".replace("'","’"),
-                 "Full playlist and play settings","Starter chime","./Random","Weekly, liturgical and funeral silence",
-                 "Browser storage used", "End of full system report."]:
+    for text in ["St Agnes","Played Bell 55","Played Bell 74","Today's schedule", "Administration — last 10 entries"]:
         assert text in rendered, text
+    assert rendered.count("Played Bell ") == 20
+    assert "Played Bell 54" not in rendered and "Played Bell 0" not in rendered
+    for text in ["Full playlist", "Starter chime", "./Random", "Browser storage", "Remaining", "Next by time"]:
+        assert text not in rendered, text
     with p.expect_download() as download:
         p.click("#saveReport")
     assert Path(download.value.path()).read_text(encoding="utf-8")==rendered

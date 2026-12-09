@@ -139,18 +139,19 @@ with sync_playwright() as pw:
     page.click("#testMorning")
     wait_state(lambda state: len(state["jobs"]) == 2 and all(job["status"] == "sent" for job in state["jobs"]))
     assert requests[-1]["to"] == ["pastor@example.org", "deacon@example.org"]
-    assert "CARILLON BELLS — FULL SYSTEM REPORT" in requests[-1]["text"]
-    assert "End of full system report." in requests[-1]["text"]
+    assert "CARILLON BELLS — DAILY REPORT" in requests[-1]["text"]
+    assert "Activity log — last 20 entries" in requests[-1]["text"]
     assert "attachment" not in requests[-1]
     assert key not in requests[-1]["text"]
 
     page.click("#previewReport")
-    expect(page.locator("#reportText")).to_contain_text("End of full system report.")
+    expect(page.locator("#reportText")).to_contain_text("Activity log — last 20 entries")
     page.once("dialog", lambda dialog: dialog.accept())
     page.click("#mailReport")
     wait_state(lambda state: len(state["jobs"]) == 3 and all(job["status"] == "sent" for job in state["jobs"]))
     assert requests[-1]["kind"] == "report", [request["kind"] for request in requests]
-    assert "Full playlist and play settings" in requests[-1]["text"]
+    assert "Today's schedule" in requests[-1]["text"]
+    assert "Full playlist and play settings" not in requests[-1]["text"]
 
     # Save audio and a pending email; both must survive an offline restart and cache update.
     page.evaluate("""async()=>{
@@ -231,6 +232,7 @@ with sync_playwright() as pw:
     # Morning delivery is automatic once per database per local date, across restarts.
     page.fill("#morning_time", "00:01")
     page.click("#saveAdmin")
+    expect(page.locator("#pendingChanges")).to_have_text("")
     page.evaluate("advanceEmailClock(16000)")
     wait_state(lambda state: any(job["kind"] == "morning" and job["status"] == "sent" for job in state["jobs"]))
     morning = [request for request in requests if request["kind"] == "morning"]
@@ -330,7 +332,9 @@ with sync_playwright() as pw:
     assert len(requests) == count + 1
     morning_id = requests[-1]["id"]
     assert requests[-1]["to"] == ["pastor@example.org"]
-    assert "5:00:00 AM (America/New_York)" in requests[-1]["text"]
+    assert requests[-1]["text"].splitlines()[2] == page.evaluate("new Date().toLocaleString()")
+    assert page.evaluate("new Date().getHours()") == 5
+    assert page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone") == "America/New_York"
     page.reload()
     page.evaluate("setMorningClock('2026-12-08T05:01:00-05:00')")
     expect(page.locator("#clock")).to_contain_text("5:01:00")

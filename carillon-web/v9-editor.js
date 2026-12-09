@@ -142,7 +142,7 @@ const V9Editor=(()=>{
     async function commit(){
       if(!dirty.size)return true;
       try{const next=collect();const saved=await api.edit(async()=>{
-        await api.save(next);
+        await api.save(next,false,'Administration settings saved: '+[...dirty].map(panel=>$('tab-'+panel)?.textContent||panel).join(', ')+'.');
         const notes=[];
         for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
         begin();open(active);message(['Administration settings saved.',...notes].join(' '));return true;
@@ -215,7 +215,7 @@ const V9Editor=(()=>{
         if(!Number(m.email_enabled))throw Error('Enable email before sending a test.');
         const addresses=addressList(m[morning?'morning_report_recipients':'test_recipient']);
         if(!addresses.length)throw Error('Enter the recipient for this test.');
-        if(!confirm('Send '+(morning?'the full morning report as email text':'a test message')+' to '+addresses.join(', ')+'?'))return;
+        if(!confirm('Send '+(morning?'the morning report as email text':'a test message')+' to '+addresses.join(', ')+'?'))return;
         if(morning)await api.email.report(true);else await api.email.test();
       }catch(error){message(error.message);}
     }
@@ -225,7 +225,7 @@ const V9Editor=(()=>{
       if(!await commit())return;
       try{
         const mail=api.plan().mail||{},to=CarillonEmail.recipients(mail.morning_report_recipients||mail.test_recipient);
-        if(!confirm('Send the full system report as email text to '+to.join(', ')+'?'))return;
+        if(!confirm('Send the daily report as email text to '+to.join(', ')+'?'))return;
         await api.email.report();
       }catch(error){message(error.message);}
     };

@@ -44,7 +44,7 @@
       req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);
     });
   }
-  async function save(next,replace=false){
+  async function save(next,replace=false,administrationEntry=''){
     await new Promise((ok,no)=>{
       const tx=db.transaction(replace?['profile','played','history']:['profile'],'readwrite'),store=tx.objectStore('profile');
       const get=store.get('current');let conflict=false;
@@ -52,6 +52,13 @@
         if((get.result?get.result.revision:0)!==revision){conflict=true;tx.abort();return;}
         if(replace){store.delete('checkGaps');tx.objectStore('history').clear();tx.objectStore('played').clear();}
         store.put({revision:revision+1,plan:next},'current');
+        if(administrationEntry&&!checkMode){
+          const previous=store.get('administrationHistory');
+          previous.onsuccess=()=>{
+            const at=Date.now(),entry={at,text:new Date(at).toLocaleString()+' · '+administrationEntry};
+            store.put([entry,...(Array.isArray(previous.result)?previous.result:[])].slice(0,10),'administrationHistory');
+          };
+        }
       };
       tx.oncomplete=ok;tx.onabort=()=>no(Error(conflict?'This schedule changed in another window. Reopen this page before editing.':'Unable to save the schedule on this iPad.'));
     });
@@ -318,7 +325,7 @@
       let next=plan;
       if(settings){const special=ChurchCalendar.holyDates(plan.special||{},now);next={...next,special,windows:ChurchDatabase.specialWindows(special),settingsYear:year};}
       if(groups)next={...ChurchCalendar.recalculateGroups(next,now),groupsYear:year};
-      await save(next);history('Annual calendar updated.');
+      await save(next,false,'Annual calendar updated.');history('Annual calendar updated.');
     }catch(e){stop('Calendar update failed. '+e.message);if(!checkMode)operatorApi.email.alert('Calendar update failed. '+e.message);}
     finally{maintenancePending=false;}
   }
@@ -461,7 +468,7 @@
   $('return').onclick=()=>{$('operator').hidden=false;$('exited').hidden=true;};
   $('theme').onchange=async()=>{
     if(armed||busy||!canLeave()){applyTheme(plan.theme);return;}
-    try{await save({...plan,theme:$('theme').value,colors:null});}catch(e){applyTheme(plan.theme);status(e.message);}
+    try{await save({...plan,theme:$('theme').value,colors:null},false,'Theme changed.');}catch(e){applyTheme(plan.theme);status(e.message);}
   };
   $('fields').oninput=()=>{dirty=true;};
   $('editSong').onsubmit=async e=>{
@@ -473,13 +480,13 @@
       if(!group||!Number.isInteger(repeats)||repeats<1||repeats>5)throw Error('Enter a group and a repeat count from 1 through 5.');
       const original=selected,updated={...original,days:days.map(d=>d.checked),times,group,repeats,from,to};
       const songs=plan.songs.map(s=>s===original?updated:s);
-      editingLocked=true;controls();await save({...plan,songs});selected=updated;fillEditor();renderSongs();status('Schedule saved.');
+      editingLocked=true;controls();await save({...plan,songs},false,'Song schedule saved: '+title(updated.path));selected=updated;fillEditor();renderSongs();status('Schedule saved.');
     }catch(e){status(e.message);}finally{editingLocked=false;controls();}
   };
   $('cancelEdit').onclick=()=>{fillEditor();status('Edits canceled.');};
   $('deleteSong').onclick=async()=>{
     if(!selected||armed||busy||editingLocked||!confirm('Delete '+title(selected.path)+' from this playlist?'))return;
-    try{editingLocked=true;controls();await save({...plan,songs:plan.songs.filter(s=>s!==selected)});status('Song removed from the playlist.');}
+    try{editingLocked=true;controls();await save({...plan,songs:plan.songs.filter(s=>s!==selected)},false,'Playlist entry removed: '+title(selected.path));status('Song removed from the playlist.');}
     catch(e){status(e.message);}finally{editingLocked=false;controls();}
   };
   $('search').oninput=renderSongs;
@@ -532,7 +539,7 @@
       for(let i=0;i<added.length;i+=6){
         await Promise.all(added.slice(i,i+6).map(async ({song,file})=>{song.seconds=await readLength(file);}));
       }
-      if(added.length){await save({...plan,songs});selected=added[0].song;fillEditor();renderSongs();}
+      if(added.length){await save({...plan,songs},false,'Added '+added.length+' playlist entries.');selected=added[0].song;fillEditor();renderSongs();}
       else prepareManual();
       status(saved+' kept for restart.'+(failure?' '+failure:'')+
         (ambiguous.size?' Duplicate filenames can be linked individually in Database.':''));
@@ -771,13 +778,17 @@
   const operatorApi={
     plan:()=>plan, save, starter:starterSong, poolKeys,
     emailDatabase:()=>db,emailEnabled:()=>!checkMode,emailRevision:()=>revision,
+    async reportAdministration(){
+      const entries=await read('profile','administrationHistory');
+      return Array.isArray(entries)?entries.slice(0,10):[];
+    },
     reportHistory(){
       const cutoff=IDBKeyRange.lowerBound(String(Date.now()-30*86400000));
       return new Promise((resolve,reject)=>{
         const result=[],request=db.transaction('history').objectStore('history').openCursor(cutoff,'prev');
         request.onsuccess=()=>{
           const cursor=request.result;
-          if(!cursor){resolve(result);return;}
+          if(!cursor||result.length>=20){resolve(result);return;}
           result.push({at:Number(String(cursor.key).split('-')[0]),text:String(cursor.value)});
           cursor.continue();
         };
@@ -785,27 +796,7 @@
       });
     },
     reportState(){
-      const now=new Date(),activeFolder=OperatorTools.activeSlot(plan,now)?.folder||'',collections=new Map();
-      const folders=new Set([plan.fallbackFolder,...(plan.rotation||[]).map(r=>r.folder)].filter(Boolean));
-      for(const folder of folders){
-        collections.set(folder,poolKeys(folder).map(key=>({name:(savedAudio.get(key)||media.get(key)).name,
-          status:savedAudio.has(key)?'Saved on device':'Session only'})));
-      }
-      return {plan,now,openedAt,armed,revision,activeFolder,collections,player:$('playerTitle').textContent,
-        offline:$('offline').textContent,muted:player.muted,
-        volume:$('volume').hidden?'iPad hardware control':Math.round(player.volume*100)+'%',
-        storedCount:savedAudio.size,storedBytes:Array.from(savedAudio.values()).reduce((n,f)=>n+f.size,0),
-        recording(song){
-          if(song.path===starter&&song.custom)return {available:true,label:'Built-in chime'};
-          if(OperatorTools.randomSong(song)){
-            const files=collections.get(activeFolder)||[];return {available:files.length>0,label:activeFolder+' ('+files.length+' random recordings)'};
-          }
-          const key=playKey(song);
-          if(ambiguous.has(key)||conflictingPaths.has(key))return {available:false,label:'Ambiguous filename'};
-          if(savedAudio.has(key))return {available:true,label:'Saved on device'};
-          if(media.has(key))return {available:true,label:'Session only'};
-          return {available:false,label:'Missing recording'};
-        }};
+      return {plan,now:new Date()};
     },
     async edit(action){
       if(armed||busy||editingLocked)throw Error('Stop playback and the schedule before editing.');

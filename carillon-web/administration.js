@@ -81,7 +81,7 @@ const Administration = {
     function result(s){el('toolsMessage').textContent=s;el('toolsMessage').hidden=!s;}
     async function edit(patch,success){
       if(locked||!canEdit())return;
-      try{await save({...plan(),...patch});result(success);}
+      try{await save({...plan(),...patch},false,success);result(success);}
       catch(error){result(error.message);}
     }
     el('fontFamily').onchange=el('fontSize').onchange=preview;

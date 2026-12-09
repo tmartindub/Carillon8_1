@@ -104,7 +104,7 @@ with sync_playwright() as pw:
 
     panel("reportsPanel")
     page.click("#previewReport")
-    expect(page.locator("#reportText")).to_contain_text("0 missing recordings")
+    expect(page.locator("#reportText")).to_contain_text("CARILLON BELLS — DAILY REPORT")
     expect(page.locator("#mailReport")).to_have_text("Send report as email text…")
     assert page.locator('a[href^="mailto:"]').count() == 0
     with page.expect_download() as report:

@@ -121,7 +121,7 @@ const CarillonEmail=(()=>{
     async function report(morning=false){
       const revision=api.emailRevision(),mail=api.plan().mail||{};
       await enqueue(morning?'morning-test':'report',mail.morning_report_recipients||mail.test_recipient,
-        api.plan().name+(morning?' — Morning Health Report':' — Carillon Bells full system report'),await SystemReport.text(api),undefined,revision);
+        api.plan().name+(morning?' — Morning Health Report':' — Carillon Bells daily report'),await SystemReport.text(api),undefined,revision);
     }
     async function test(){
       await enqueue('test',api.plan().mail?.test_recipient,api.plan().name+' — Test Message','The Carillon iPad email sending connection is working.');

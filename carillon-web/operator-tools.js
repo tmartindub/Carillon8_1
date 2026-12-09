@@ -22,7 +22,7 @@ const OperatorTools=(()=>{
     $('addGenerator').onclick=()=>api.edit(async()=>{
       const old=get().songs.find(randomSong);if(old)return 'Random Music Generator is already in the playlist.';
       const song={...api.starter(),path:'Random Music Generator.mp3'};
-      await api.save({...get(),songs:[...get().songs,song]});return 'Random Music Generator added. Select it in the playlist to set its times.';
+      await api.save({...get(),songs:[...get().songs,song]},false,'Random Music Generator added to the playlist.');return 'Random Music Generator added. Select it in the playlist to set its times.';
     }).then(s=>{if(s)message(s);}).catch(e=>message(e.message));
     function draw(){
       if(!$('overlay').hidden&&!$('clockPanel').hidden)BellClock.draw($('clockFace'),get().handStyle||0,new Date());

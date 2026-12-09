@@ -1,6 +1,6 @@
 # Carillon iPad email gateway
 
-This cloud service belongs only to the experimental iPad edition. It does not install anything on Windows, call the Windows application, alter its database, or use its executable/DLLs. Reports are sent in the plain-text **email body**, with no attachment.
+This cloud service belongs only to the experimental iPad edition. It does not install anything on Windows, call the Windows application, alter its database, or use its executable/DLLs. Reports are sent in the **email body**, with no attachment. The gateway builds a readable HTML alternative using 20-pixel Arial text and 1.5 line spacing, with the original plain text retained as a fallback. Every report character is escaped before formatting; clients cannot submit arbitrary HTML.
 
 ## Hosting and Gmail configuration
 

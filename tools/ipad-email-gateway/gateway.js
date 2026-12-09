@@ -78,8 +78,13 @@ function validate(value,allowed){
 }
 
 // This function is injectable in tests; test runs never connect to Gmail or send mail.
-export async function sendGmail(message,env){
-  const {WorkerMailer,LogLevel}=await import('@workermailer/smtp');
+export async function sendGmail(message,env,smtpModule){
+  const {WorkerMailer,LogLevel}=smtpModule||await import('@workermailer/smtp');
+  const escaped=message.text.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+  const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'+
+    '<body style="margin:0;padding:20px;background:#ffffff;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5">'+
+    '<div style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">'+
+    escaped.replace(/\r\n|\r|\n/g,'<br>')+'</div></body></html>';
   let mailer,attempted=false,accepted=false;
   try{
     mailer=await WorkerMailer.connect({host:env.SMTP_HOST,port:465,secure:true,startTls:false,
@@ -87,7 +92,7 @@ export async function sendGmail(message,env){
       socketTimeoutMs:15000,responseTimeoutMs:10000});
     attempted=true;
     await mailer.send({from:{email:env.SMTP_USER,name:env.SENDER_NAME||'Westminster Chimes'},to:message.to,
-      subject:message.subject,text:message.text});
+      subject:message.subject,text:message.text,html});
     accepted=true;
   }catch(error){
     const failure=new Error(attempted?'Gmail did not confirm whether the message was accepted.':'Could not establish the authenticated Gmail connection.');

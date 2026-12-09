@@ -31,8 +31,9 @@ snapshot = """async()=>{
   const db=await ChurchStore.open(ChurchStore.original);
   const current=await ChurchStore.get(db,'profile','current');
   const audio=await ChurchStore.get(db,'profile',['audio',MusicRelink.key('./Songs/Save Bell.mp3')]);
+  const administration=await ChurchStore.get(db,'profile','administrationHistory')||[];
   const digest=await crypto.subtle.digest('SHA-256',await audio.arrayBuffer());db.close();
-  return {songs:current.plan.songs,mail:current.plan.mail||null,audio:Array.from(new Uint8Array(digest))};
+  return {songs:current.plan.songs,mail:current.plan.mail||null,audio:Array.from(new Uint8Array(digest)),administration};
 }"""
 
 
@@ -61,7 +62,7 @@ with sync_playwright() as pw:
             from:'2020-01-01',to:'2099-12-31',days:Array(7).fill(true),times:['12:00:00'],repeats:1};
           await new Promise((resolve,reject)=>{
             const tx=db.transaction('profile','readwrite');
-            tx.objectStore('profile').put({revision:1,plan:{name:'Email settings fixture',playlistVersion:1,songs:[song],rules:[],windows:[]}},'current');
+            tx.objectStore('profile').put({revision:1,plan:{name:'Email settings fixture',logging:false,playlistVersion:1,songs:[song],rules:[],windows:[]}},'current');
             tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
           });db.close();
         }""")
@@ -123,6 +124,11 @@ with sync_playwright() as pw:
         expect(page.locator("#email_enabled")).to_be_checked()
         saved = page.evaluate(snapshot)
         assert saved["songs"] == before["songs"] and saved["audio"] == before["audio"]
+        assert len(saved["administration"]) == 1
+        assert re.search("email|reports", saved["administration"][0]["text"], re.I)
+        assert valid_key not in str(saved["administration"])
+        assert "operator@example.org" not in str(saved["administration"])
+        assert gateway not in str(saved["administration"])
 
         # Invalid recipients retain the edit and expose the error in either save path.
         page.fill("#test_recipient", "invalid-recipient")

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handleEmail} from './gateway.js';
+import {readFileSync,readdirSync} from 'node:fs';
+import {dirname,join} from 'node:path';
+import {createRequire} from 'node:module';
+import {runInNewContext} from 'node:vm';
+import {spawnSync} from 'node:child_process';
+import {handleEmail,sendGmail} from './gateway.js';
 
 class Storage{
   data=new Map();tail=Promise.resolve();
@@ -122,4 +127,48 @@ test('the per-minute sending cap rejects new messages and preserves safe retry s
   await storage.put('rate:minute:'+Math.floor(Date.now()/60000),10);
   const result=await check(payload(),{storage,env,send:async()=>{calls++;}});
   assert.equal(result.response.status,429);assert.equal(result.body.status,'retry');assert.equal(calls,0);
+});
+
+test('SMTP composition sends readable escaped HTML with the exact plain-text fallback and no attachment MIME parts',async()=>{
+  // Exercise the pinned package's real MIME generator; replace only its socket API.
+  const require=createRequire(import.meta.url),entry=require.resolve('@workermailer/smtp'),directory=dirname(entry);
+  const core=join(directory,readdirSync(directory).find(name=>/^mailer-.+\.js$/.test(name)));
+  const coreExports={},packageExports={};
+  runInNewContext(readFileSync(core,'utf8'),{exports:coreExports,require:specifier=>{
+    assert.equal(specifier,'cloudflare:sockets');return {connect(){throw Error('A MIME test must never connect to SMTP.');}};
+  },TextEncoder,TextDecoder,crypto,btoa,atob,setTimeout,clearTimeout,console});
+  runInNewContext(readFileSync(entry,'utf8'),{exports:packageExports,require:specifier=>{
+    assert.match(specifier,/^\.\/mailer-.+\.js$/);return coreExports;
+  }});
+  const env=environment();env.SMTP_PASSWORD='abcd efgh ijkl mnop';
+  const value=payload({text:'Today’s schedule\n07:00 — Café & bells <img src=x onerror="send()">\n.\nAdmin: O\'Brien changed "time".\nLiteral &amp; remains literal.'});
+  let options,connection,wire,closed=false;
+  await sendGmail(value,env,{LogLevel:{NONE:4},WorkerMailer:{connect:async settings=>{
+    connection=settings;return {send:async message=>{options=message;wire=new packageExports.Email(message).getEmailData();},
+      close:async()=>{closed=true;throw Error('A failed QUIT after acceptance must not cause another send.');}};
+  }}});
+  assert.equal(options.text,value.text);assert.ok(!('attachments' in options));assert.equal(closed,true);
+  assert.equal(connection.secure,true);assert.equal(connection.startTls,false);assert.equal(connection.port,465);
+  assert.equal(connection.credentials.password,'abcdefghijklmnop');assert.equal(connection.logLevel,4);
+  assert.match(options.html,/font-family:Arial,Helvetica,sans-serif/);assert.match(options.html,/font-size:20px/);
+  assert.match(options.html,/line-height:1\.5/);assert.match(options.html,/&lt;img src=x onerror=&quot;send\(\)&quot;&gt;/);
+  assert.equal((options.html.match(/<br>/g)||[]).length,(value.text.match(/\n/g)||[]).length);
+  assert.doesNotMatch(options.html,/<br>\s*[\r\n]/);
+  assert.match(options.html,/O&#39;Brien/);assert.match(options.html,/Literal &amp;amp; remains literal/);
+  assert.doesNotMatch(options.html,/<img\b|<script\b/i);
+  const parsed=spawnSync('C:\\Users\\marti\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe',['-c',
+    "import sys,json,re\nfrom email.parser import BytesParser\nfrom email import policy\nraw=sys.stdin.buffer.read().removesuffix(b'\\r\\n.\\r\\n')\nraw=re.sub(br'(?m)^\\.\\.',b'.',raw)\nmessage=BytesParser(policy=policy.default).parsebytes(raw)\nparts=list(message.walk())\nprint(json.dumps({'plain':message.get_body(preferencelist=('plain',)).get_content(),'html':message.get_body(preferencelist=('html',)).get_content(),'leaf_types':[part.get_content_type() for part in parts if not part.is_multipart()],'filenames':[part.get_filename() for part in parts],'dispositions':[part.get_content_disposition() for part in parts],'attachments':len(list(message.iter_attachments())),'defects':[type(defect).__name__ for part in parts for defect in part.defects]}))"
+  ],{input:wire,encoding:'utf8',env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+  assert.equal(parsed.status,0,parsed.stderr);
+  const decoded=JSON.parse(parsed.stdout);
+  assert.deepEqual(decoded.leaf_types,['text/plain','text/html']);assert.deepEqual(decoded.defects,[]);
+  assert.equal(decoded.attachments,0);assert.ok(decoded.filenames.every(value=>value===null));
+  assert.ok(decoded.dispositions.every(value=>value!=='attachment'));
+  assert.equal(decoded.plain.replace(/\r\n/g,'\n').trimEnd(),value.text.trimEnd());
+  assert.equal(decoded.html.replace(/\r\n/g,'\n').trimEnd(),options.html.trimEnd());
+});
+
+test('client-supplied HTML remains rejected even when the gateway emits its own HTML alternative',async()=>{
+  const result=await check(payload({html:'<img src=x onerror="attack()">'}));
+  assert.equal(result.response.status,400);assert.equal(result.body.status,'failed');
 });
