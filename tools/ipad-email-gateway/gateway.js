@@ -87,7 +87,7 @@ export async function sendGmail(message,env,smtpModule){
   const daily=lines[0]==='CARILLON BELLS — DAILY REPORT'&&lines[3]===''&&lines[4]===scheduleMarker&&
     lines.lastIndexOf(scheduleMarker)===4&&administrationIndex>4&&activityIndex>administrationIndex&&
     lines.lastIndexOf(administrationMarker)===administrationIndex&&lines.lastIndexOf(activityMarker)===activityIndex;
-  const textStyle='font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5;overflow-wrap:anywhere';
+  const textStyle='font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:normal;line-height:1.5;overflow-wrap:anywhere';
   let content;
   if(daily){
     const cellStyle='padding:12px 10px;border-bottom:1px solid #dbe3ec;vertical-align:top;'+textStyle;
@@ -100,8 +100,8 @@ export async function sendGmail(message,env,smtpModule){
         '<td style="'+cellStyle+(column===0?'white-space:nowrap;':column===3?'text-align:center;':'')+'">'+escape(field)+'</td>').join('')+'</tr>';
     }).join('');
     content='<header style="border-top:6px solid #e87524;padding-top:18px;margin-bottom:24px">'+
-      '<h1 style="margin:0 0 12px;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:30px;line-height:1.25">Carillon Bells — Daily Report</h1>'+
-      '<p style="margin:0 0 4px;color:#173650;font-weight:bold;font-family:Arial,Helvetica,sans-serif;font-size:22px;line-height:1.5">'+escape(lines[1])+'</p>'+
+      '<h1 style="margin:0 0 12px;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:normal;line-height:1.25">Carillon Bells — Daily Report</h1>'+
+      '<p style="margin:0 0 4px;color:#173650;font-weight:normal;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5">'+escape(lines[1])+'</p>'+
       '<p style="margin:0;color:#526174;'+textStyle+'">'+escape(lines[2])+'</p></header>'+
       '<h2 style="margin:24px 0 12px;padding:10px 12px;border-left:5px solid #e87524;background:#fff2e7;color:#173650;'+textStyle+'">Today’s Schedule</h2>'+
       '<table aria-label="Today\'s schedule" style="width:100%;border-collapse:collapse;border:1px solid #dbe3ec;'+textStyle+'"><thead><tr>'+
@@ -116,7 +116,7 @@ export async function sendGmail(message,env,smtpModule){
           '<li style="padding:10px 6px;border-bottom:1px solid #dbe3ec;'+textStyle+'">'+escape(entry)+'</li>').join('')+'</ol>';
     }
   }else{
-    content='<h1 style="margin:0 0 20px;padding-top:16px;border-top:6px solid #e87524;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.3">'+escape(message.subject)+'</h1>'+
+    content='<h1 style="margin:0 0 20px;padding-top:16px;border-top:6px solid #e87524;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:normal;line-height:1.3">'+escape(message.subject)+'</h1>'+
       message.text.split(/(?:\r\n|\r|\n)\s*(?:\r\n|\r|\n)/).map(paragraph=>
         '<p style="margin:0 0 16px;'+textStyle+'">'+escape(paragraph).replace(/\r\n|\r|\n/g,'<br>')+'</p>').join('');
   }

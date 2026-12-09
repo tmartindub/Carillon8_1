@@ -153,7 +153,9 @@ test('SMTP composition sends a formatted daily report with the exact plain-text 
   assert.equal(options.text,value.text);assert.ok(!('attachments' in options));assert.equal(closed,true);
   assert.equal(connection.secure,true);assert.equal(connection.startTls,false);assert.equal(connection.port,465);
   assert.equal(connection.credentials.password,'abcdefghijklmnop');assert.equal(connection.logLevel,4);
-  assert.match(options.html,/font-family:Arial,Helvetica,sans-serif/);assert.match(options.html,/font-size:20px/);
+  assert.match(options.html,/font-family:Arial,Helvetica,sans-serif/);assert.match(options.html,/font-size:18px/);
+  assert.doesNotMatch(options.html,/font-weight:bold/);
+  for(const tag of options.html.match(/<(?:h1|h2|th|td|li)\b[^>]*>/g)||[])assert.match(tag,/font-weight:normal/);
   assert.match(options.html,/line-height:1\.5/);assert.match(options.html,/&lt;img src=x onerror=&quot;send\(\)&quot;&gt;/);
   assert.match(options.html,/<h1[^>]*>Carillon Bells — Daily Report<\/h1>/);
   assert.match(options.html,/<table\b/);assert.equal((options.html.match(/<th scope="col"/g)||[]).length,4);
