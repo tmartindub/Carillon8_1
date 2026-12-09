@@ -139,7 +139,7 @@ const CarillonEmail=(()=>{
       if(!api.emailEnabled()||document.hidden||!api.plan()||elapsed-lastTick<15000)return;
       lastTick=elapsed;
       try{
-        const revision=api.emailRevision(),mail=api.plan().mail||{},time=mail.morning_time;
+        const revision=api.emailRevision(),mail=api.plan().mail||{},time=mail.morning_time??'05:00';
         if(Number(mail.email_enabled)&&/^\d{2}:\d{2}$/.test(time||'')&&mail.morning_report_recipients){
           settings(mail);
           const current=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');

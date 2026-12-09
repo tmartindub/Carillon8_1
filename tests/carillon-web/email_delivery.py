@@ -110,11 +110,14 @@ with sync_playwright() as pw:
     page.goto(url)
     expect(page.locator("#offline")).to_contain_text("Ready to open offline")
     page.click('nav [data-panel="reportsPanel"]')
+    expect(page.locator("#gateway_url")).to_have_value("https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev")
+    expect(page.locator("#morning_time")).to_have_value("05:00")
     page.fill("#gateway_url", gateway)
     page.fill("#gateway_key", key)
     page.fill("#test_recipient", "operator@example.org")
     page.fill("#morning_report_recipients", "pastor@example.org;deacon@example.org")
     page.fill("#email_recipients", "alerts@example.org")
+    page.fill("#morning_time", "")
     page.check("#email_enabled")
     page.click("#saveAdmin")
     expect(page.locator("#toolsMessage")).to_have_text("Administration settings saved.")
@@ -277,6 +280,63 @@ with sync_playwright() as pw:
     expect(page.locator("#email_enabled")).not_to_be_checked()
     state = page.evaluate(read_state)
     assert state is None or state["jobs"] == []
+
+    # An imported profile with no morning-time setting must default to 5 AM local.
+    context.close()
+    boundary = browser.new_context(viewport={"width": 768, "height": 1024}, timezone_id="America/New_York")
+    boundary.add_init_script("""{
+      const ActualDate=Date;
+      let wall=Number(sessionStorage.getItem('test-morning-clock'))||new ActualDate('2026-12-08T04:59:40-05:00').getTime();
+      window.Date=class extends ActualDate {
+        constructor(...args){super(...(args.length?args:[wall]));}
+        static now(){return wall;}
+      };
+      const originalNow=performance.now.bind(performance);let elapsed=0;
+      Object.defineProperty(performance,'now',{value:()=>originalNow()+elapsed});
+      window.setMorningClock=value=>{wall=new ActualDate(value).getTime();elapsed+=16000;sessionStorage.setItem('test-morning-clock',String(wall));};
+    }""")
+    boundary.route(gateway + "/send", route_gateway)
+    page = boundary.new_page()
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url)
+    expect(page.locator("#offline")).to_contain_text("Ready to open offline")
+    page.click('nav [data-panel="reportsPanel"]')
+    expect(page.locator("#morning_time")).to_have_value("05:00")
+    page.fill("#gateway_url", gateway)
+    page.fill("#gateway_key", key)
+    page.fill("#morning_report_recipients", "pastor@example.org")
+    page.check("#email_enabled")
+    page.click("#saveAdmin")
+    expect(page.locator("#toolsMessage")).to_have_text("Administration settings saved.")
+    page.evaluate("""async()=>{
+      const db=await ChurchStore.open(ChurchStore.original);
+      const record=await ChurchStore.get(db,'profile','current');
+      delete record.plan.mail.morning_time;record.revision++;
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('profile','readwrite');tx.objectStore('profile').put(record,'current');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });db.close();
+    }""")
+    page.reload()
+    count = len(requests)
+    page.evaluate("setMorningClock('2026-12-08T04:59:59-05:00')")
+    expect(page.locator("#clock")).to_contain_text("4:59:59")
+    state = page.evaluate(read_state)
+    assert state is None or not any(job["kind"] == "morning" for job in state["jobs"])
+    assert len(requests) == count
+    page.evaluate("setMorningClock('2026-12-08T05:00:00-05:00')")
+    wait_state(lambda state: len(state["jobs"]) == 1 and state["jobs"][0]["kind"] == "morning" and state["jobs"][0]["status"] == "sent")
+    assert len(requests) == count + 1
+    morning_id = requests[-1]["id"]
+    assert requests[-1]["to"] == ["pastor@example.org"]
+    assert "5:00:00 AM (America/New_York)" in requests[-1]["text"]
+    page.reload()
+    page.evaluate("setMorningClock('2026-12-08T05:01:00-05:00')")
+    expect(page.locator("#clock")).to_contain_text("5:01:00")
+    state = page.evaluate(read_state)
+    assert state["lastMorning"] == "2026-12-08" and state["jobs"][0]["id"] == morning_id
+    assert len(requests) == count + 1
+    boundary.close()
     assert not errors, errors
     browser.close()
-    print("PASS confirmed inline reports, recipient routing, offline restart, cache rollover/audio retention, stable-ID retries, uncertain-send suppression, daily delivery, stale-tab protection, and database isolation. No real email sent.")
+    print("PASS confirmed inline reports, recipient routing, offline restart, cache rollover/audio retention, stable-ID retries, uncertain-send suppression, daily delivery, 5 AM local default/boundary/restart, stale-tab protection, and database isolation. No real email sent.")

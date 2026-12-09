@@ -74,7 +74,7 @@ const V9Editor=(()=>{
         for(const id of dates)$(id).value=id.endsWith('time')?BellSchedule.timeValue(s[id]):ChurchDatabase.dateValue(s[id]);
       }
       if(panel==='reportsPanel'){
-        const mail=plan.mail||{};for(const k of mailKeys)$(k).value=mail[k]??(k==='smtp_port'?'587':'');
+        const mail=plan.mail||{};for(const k of mailKeys)$(k).value=mail[k]??(k==='smtp_port'?'587':['gateway_url','morning_time'].includes(k)?$(k).defaultValue:'');
         $('email_enabled').checked=!!Number(mail.email_enabled);
       }
       if(panel==='handsPanel'){style=plan.handStyle||0;drawHands();}

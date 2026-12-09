@@ -35,7 +35,7 @@
 <section id="randomPanel" role="tabpanel" aria-labelledby="tab-randomPanel" hidden><p>Slot 1 is the fallback. Slots 2–7 repeat every year. The first matching slot wins.</p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Slot</th><th scope="col">Music directory</th><th scope="col">Choose MP3s</th><th scope="col">From (month/day)</th><th scope="col">Until (month/day)</th></tr></thead><tbody id="randomRows"></tbody></table></div><input hidden id="poolFiles" type="file" multiple accept=".mp3,audio/mpeg"><p id="poolCount"></p><button id="addGenerator">Add Random Music Generator to playlist</button></section>
 <section id="reportsPanel" role="tabpanel" aria-labelledby="tab-reportsPanel" hidden>
 <div class="adminColumns" id="emailFields"><div><h3>Automatic email delivery</h3>
-<label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" placeholder="https://carillon-ipad-email.example.workers.dev"></label>
+<label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev"></label>
 <label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
 <p>Reports are sent as email text through the separate Gmail sending gateway. Mail does not need to open.</p>
 <details><summary>Imported Gmail settings</summary>
@@ -49,7 +49,7 @@
 <label>Alert recipients<input id="email_recipients" type="text"></label>
 <label>Test recipient<input id="test_recipient" type="text"></label>
 <label>Morning report recipients<input id="morning_report_recipients" type="text"></label>
-<label>Morning report time on this iPad<input id="morning_time" type="time" step="60"></label>
+<label>Morning report time on this iPad<input id="morning_time" type="time" step="60" value="05:00"></label>
 <p>Leave the time blank to disable morning delivery. Keep Carillon visible and awake. Saved pending messages retry when the app is online.</p>
 <button id="testEmail" type="button">Send test message…</button>
 <button id="testMorning" type="button">Send test morning report…</button>
