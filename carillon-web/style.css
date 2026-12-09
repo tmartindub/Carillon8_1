@@ -618,16 +618,21 @@ body.carillonBlackout {
   touch-action:none;
 }
 /* Keep the iPad workspace inside the screen; lists and editor fields scroll. */
+#pageHeader {padding:.5rem .85rem;background:var(--surface);border-bottom:1px solid var(--line);}
+.headerDetails {display:flex;align-items:baseline;flex-wrap:wrap;column-gap:1.2rem;row-gap:.2rem;margin-top:.3rem;}
+#pageHeader #heading,#pageHeader #clock {margin:0;font-size:clamp(12px,.92rem,18px);}
+#pageHeader .topActions {display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:45%;}
 @media (min-width:711px) {
-  .layout {height:calc(100dvh - 48px);min-height:0;}
-  main {height:calc(100dvh - 48px);min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:.4rem;padding:.4rem .6rem;}
-  aside {min-height:0;padding:.4rem;}
+  #operator {height:100dvh;display:grid;grid-template-rows:22px 26px auto minmax(0,1fr);}
+  .layout {height:100%;min-height:0;}
+  main {height:100%;min-height:0;grid-template-rows:auto minmax(0,1fr) auto auto;gap:.4rem;padding:.4rem .6rem;}
+  aside {display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;padding:.4rem;}
   aside>strong {font-size:clamp(16px,1.16rem,21px);}
-  nav {flex:1;display:flex;flex-direction:column;justify-content:space-evenly;margin-top:.5rem;min-height:0;gap:3px;}
+  nav {display:flex;flex-direction:column;align-self:center;margin:0;min-height:0;max-height:100%;overflow-y:auto;gap:2mm;}
   nav button {flex:0 0 auto;}
   nav button {min-height:30px;font-size:max(12px,min(.9rem,16px));line-height:1.1;}
-  .todayButton {padding:.3rem 0;margin-bottom:.2rem;}
-  .sidefoot {padding:.35rem .2rem;font-size:max(11px,min(.8rem,14px));overflow-wrap:anywhere;}
+  .todayButton {padding:0;margin:0;}
+  .sidefoot {margin:0;padding:.35rem .2rem;font-size:max(11px,min(.8rem,14px));overflow-wrap:anywhere;}
   header {min-width:0;}
   header>div:first-child {min-width:0;}
   h1 {font-size:clamp(20px,2.25vw,28px);}
@@ -650,6 +655,13 @@ body.carillonBlackout {
   footer {font-size:max(10px,.75rem);}
   button,input:not([type=checkbox]):not([type=range]),select {min-height:30px;}
   #fields input {min-height:30px;}
+}
+@media (min-width:711px) and (max-height:700px) {
+  aside {grid-template-rows:auto minmax(0,1fr);}
+  aside>strong {font-size:16px;}
+  nav {grid-row:2;}
+  nav button {min-height:24px;font-size:12px;}
+  .sidefoot {display:none;}
 }
 .morningReportTime {margin:16px 0 20px;}
 .adminColumns .morningReportTime label {margin:0 0 8px;}
