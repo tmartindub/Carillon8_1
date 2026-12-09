@@ -33,9 +33,9 @@ The deployment is not complete until an authorized operator has signed into Clou
 
 ## iPad setup
 
-Enter the Worker base HTTPS URL (without `/send`) and gateway access key under Email / reports. Preserve the existing URL of the iPad app and its browser storage. Configure recipients and, if wanted, the morning-report time. The sender's actual email address is `churchesite@gmail.com`; `Westminster Chimes` is its display name.
+The deployed Worker base URL is `https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev`. It is prefilled under Email / reports. Enter the private gateway access key, verify the retained recipients, enable email, and save. Preserve the existing URL of the iPad app and its browser storage. Morning reports default to **5:00 AM in the iPad's local time** and are automatic once email is configured. The time remains editable; an explicitly blank time disables morning delivery. The sender's actual email address is `churchesite@gmail.com`; `Westminster Chimes` is its display name.
 
-The browser sends reports while Carillon is open and visible. This service does not bypass Safari suspension, and cannot read an iPad's current schedule or activity log while the browser is suspended. Queued messages use their original creation time and content when retried.
+The browser sends reports while Carillon is open and visible. If Carillon is suspended or offline at 5:00 AM, delivery waits until the app is active and online again. This service does not bypass Safari suspension, and cannot read an iPad's current schedule or activity log while the browser is suspended. Queued messages use their original creation time and content when retried.
 
 ## Delivery contract
 

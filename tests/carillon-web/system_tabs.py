@@ -67,6 +67,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.fill("#gateway_key","test-gateway-key-012345678901234567890123")
     p.fill("#test_recipient","operator@example.org")
     p.fill("#morning_report_recipients","pastor@example.org;deacon@example.org")
+    p.fill("#morning_time", "")
     p.check("#email_enabled")
     p.click("#saveAdmin")
     expect(p.locator("#toolsMessage")).to_have_text("Administration settings saved.")
