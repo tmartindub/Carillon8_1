@@ -6,7 +6,7 @@
   let conflictingPaths=new Set();
   let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0;
   let silencePeriods=[],appliedSilence='',silenceSignature=null,silenceNoticePending=false,silenceRetryAfter=0;
-  let previous=Date.now(), previousTick=performance.now(), lastSecond='';
+  let previous=Date.now(), previousTick=performance.now(), lastSecond='',initializing=true;
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
   const observations = new Map();
   let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
@@ -37,7 +37,7 @@
   function report(s){status(s);}
   function item(text,at){const li=document.createElement('li');li.textContent=text;if(at!==undefined)li.dataset.at=String(at);return li;}
 
-  let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null;
+  let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null,emailConnection;
   const savedAudio=new Map();
   function read(store,key){
     return new Promise((ok,no)=>{
@@ -46,6 +46,9 @@
     });
   }
   async function save(next,replace=false,administrationEntry=''){
+    const connection=!checkMode&&next.mail?{gateway_url:String(next.mail.gateway_url||'').trim(),gateway_key:String(next.mail.gateway_key||'').trim()}:null;
+    const connectionChanged=connection&&JSON.stringify(connection)!==JSON.stringify(emailConnection||{gateway_url:'',gateway_key:''});
+    const pendingConnection=connectionChanged?{value:connection,previous:emailConnection??null}:null;
     await new Promise((ok,no)=>{
       const tx=db.transaction(replace?['profile','played','history']:['profile'],'readwrite'),store=tx.objectStore('profile');
       const get=store.get('current');let conflict=false;
@@ -53,6 +56,7 @@
         if((get.result?get.result.revision:0)!==revision){conflict=true;tx.abort();return;}
         if(replace){store.delete('checkGaps');tx.objectStore('history').clear();tx.objectStore('played').clear();}
         store.put({revision:revision+1,plan:next},'current');
+        if(pendingConnection)store.put(pendingConnection,'emailConnectionPending');
         if(administrationEntry&&!checkMode){
           const previous=store.get('administrationHistory');
           previous.onsuccess=()=>{
@@ -64,7 +68,23 @@
       tx.oncomplete=ok;tx.onabort=()=>no(Error(conflict?'This schedule changed in another window. Reopen this page before editing.':'Unable to save the schedule on this iPad.'));
     });
     if(replace)$('log').replaceChildren();
-    revision++;plan=next;render();
+    revision++;plan=next;
+    if(pendingConnection){
+      try{
+        await ChurchStore.write(catalog,['settings'],tx=>{
+          const settings=tx.objectStore('settings'),saved=settings.get('emailConnection');
+          saved.onsuccess=()=>{
+            if(JSON.stringify(saved.result??null)!==JSON.stringify(pendingConnection.previous)){tx.abort();return;}
+            settings.put(connection,'emailConnection');
+          };
+        });
+        emailConnection=connection;
+        await ChurchStore.write(db,['profile'],tx=>tx.objectStore('profile').delete('emailConnectionPending'));
+      }catch(error){
+        render();throw Error('The song settings were saved, but the installation email connection could not be updated. Reopen this page to recover the saved connection change.');
+      }
+    }
+    render();
   }
   function showLastPlayback(){
     const name=$('lastPlayed'),when=$('lastPlayedTime');
@@ -420,6 +440,7 @@
   }
   let lastTimerGap=0;
   function tick(){
+    if(initializing)return;
     const now=new Date(),mono=performance.now(),gap=mono-previousTick,jump=(now.getTime()-previous)-gap;
     const lastWall=previous;previous=now.getTime();previousTick=mono;
     if(!plan){refresh(now);return;}
@@ -973,6 +994,29 @@
       if(!stored)plan=fresh('My organization');
       if(!plan.playlistVersion && !plan.songs.length)plan.songs.push(starterSong());
       plan.playlistVersion=1;
+      const pending=await read('profile','emailConnectionPending');
+      if(pending){
+        await ChurchStore.write(catalog,['settings'],tx=>{
+          const settings=tx.objectStore('settings'),saved=settings.get('emailConnection');
+          saved.onsuccess=()=>{
+            if(JSON.stringify(saved.result??null)===JSON.stringify(pending.previous))settings.put(pending.value,'emailConnection');
+          };
+        });
+        await ChurchStore.write(db,['profile'],tx=>tx.objectStore('profile').delete('emailConnectionPending'));
+      }
+      emailConnection=await ChurchStore.get(catalog,'settings','emailConnection');
+      if(emailConnection===undefined){
+        let legacy;
+        try{CarillonEmail.settings(plan.mail||{});legacy={gateway_url:plan.mail.gateway_url.trim(),gateway_key:plan.mail.gateway_key.trim()};}catch(error){/* An unconfigured database must not replace a saved installation connection. */}
+        if(legacy){
+          await ChurchStore.write(catalog,['settings'],tx=>{
+            const settings=tx.objectStore('settings'),saved=settings.get('emailConnection');
+            saved.onsuccess=()=>{if(saved.result===undefined)settings.put(legacy,'emailConnection');};
+          });
+          emailConnection=await ChurchStore.get(catalog,'settings','emailConnection');
+        }
+      }
+      if(emailConnection!==undefined)plan={...plan,mail:{...plan.mail,...emailConnection}};
     }
     try{player.volume=.5;$('volume').hidden=player.volume!==.5;player.volume=1;}catch(e){$('volume').hidden=true;}
     $('hardwareVolume').hidden=!$('volume').hidden;
@@ -982,7 +1026,7 @@
       records.filter(r=>r.revision===revision).forEach(r=>observations.set(r.at,r));
       status('Saved results from the last check. This window is stopped.');
     }
-    render();
+    initializing=false;render();
     if(!checkMode)operatorApi.email.show().catch(error=>$('emailDeliveryStatus').textContent=error.message);
     const landing=new URLSearchParams(location.search).get('open');
     if(!checkMode&&['system','reports'].includes(landing)){

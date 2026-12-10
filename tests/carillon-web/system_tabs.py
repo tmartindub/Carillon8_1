@@ -82,6 +82,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.uncheck("#logPlayback")
     tab("Email / reports")
     p.locator('#emailConnectionSetup').evaluate('e=>e.open=true')
+    p.locator('#emailMoreOptions').evaluate('e=>e.open=true')
     expect(p.locator("#smtp_host")).to_have_attribute("readonly", "")
     p.fill("#gateway_url","https://gateway.example.org")
     p.fill("#gateway_key","test-gateway-key-012345678901234567890123")
@@ -97,6 +98,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.once("dialog", lambda dialog: dialog.accept())
     p.click("#testMorning")
     expect(p.locator("#emailDeliveryStatus")).to_contain_text("2 pending")
+    p.locator("#reportPreview").evaluate("e=>e.open=true")
     p.click("#previewReport")
     expect(p.locator("#reportText")).to_contain_text("CARILLON BELLS — DAILY REPORT")
     with p.expect_download() as html:

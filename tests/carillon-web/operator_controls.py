@@ -103,6 +103,7 @@ with sync_playwright() as pw:
     close()
 
     panel("reportsPanel")
+    page.locator("#reportPreview").evaluate("e=>e.open=true")
     page.click("#previewReport")
     expect(page.locator("#reportText")).to_contain_text("CARILLON BELLS — DAILY REPORT")
     expect(page.locator("#mailReport")).to_have_text("Send report as email text…")

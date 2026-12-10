@@ -72,6 +72,7 @@ with sync_playwright() as pw:
 
         def reports():
             page.locator('nav [data-panel="reportsPanel"]').tap()
+            page.locator("#emailMoreOptions").evaluate("e=>e.open=true")
 
         def error_visible(text):
             note = page.locator("#toolsMessage")

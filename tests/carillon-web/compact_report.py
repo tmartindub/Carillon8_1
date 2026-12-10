@@ -83,6 +83,7 @@ with sync_playwright() as pw:
     }""", {"gateway": gateway, "key": key})
     page.reload()
     page.locator('nav [data-panel="reportsPanel"]').tap()
+    page.locator("#reportPreview").evaluate("e=>e.open=true")
     page.locator("#previewReport").tap()
     expect(page.locator("#reportText")).to_contain_text("Activity marker 19")
     rendered = page.locator("#reportText").text_content()
@@ -127,6 +128,7 @@ with sync_playwright() as pw:
     page.locator("#mailReport").tap()
     wait_sent(1)
     page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#emailMoreOptions").evaluate("e=>e.open=true")
     page.locator("#testMorning").tap()
     wait_sent(2)
     assert [payload["kind"] for payload in requests] == ["report", "morning-test"]

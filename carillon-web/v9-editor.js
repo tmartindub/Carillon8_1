@@ -135,7 +135,6 @@ const V9Editor=(()=>{
       if(dirty.has('reportsPanel')){
         const m={email_enabled:Number($('email_enabled').checked)};
         for(const k of mailKeys)m[k]=$(k).value.trim();
-        if(m.smtp_port&&(!/^\d+$/.test(m.smtp_port)||Number(m.smtp_port)<1||Number(m.smtp_port)>65535))throw Error('SMTP port must be between 1 and 65535.');
         for(const k of ['email_recipients','test_recipient','morning_report_recipients'])addressList(m[k]);
         if(m.email_enabled)CarillonEmail.settings(m);
         next.mail=m;
@@ -254,7 +253,7 @@ const V9Editor=(()=>{
       try{
         const m=api.plan().mail||{};
         if(!Number(m.email_enabled))throw Error('Enable email before sending a test.');
-        const addresses=addressList(m[morning?'morning_report_recipients':'test_recipient']);
+        const addresses=addressList(morning?m.morning_report_recipients:m.test_recipient||m.email_recipients||m.morning_report_recipients);
         if(!addresses.length)throw Error('Enter the recipient for this test.');
         if(!confirm('Send '+(morning?'the morning report as email text':'a test message')+' to '+addresses.join(', ')+'?'))return;
         if(morning)await api.email.report(true);else await api.email.test();

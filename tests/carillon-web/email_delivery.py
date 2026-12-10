@@ -118,8 +118,9 @@ with sync_playwright() as pw:
     expect(page.locator("#gateway_key")).to_be_hidden()
     expect(page.locator("#email_enabled")).to_be_visible()
     expect(page.locator("#email_recipients")).to_be_visible()
-    expect(page.locator("#emailConnectionStatus")).to_contain_text("Connection setup is required")
+    expect(page.locator("#emailConnectionStatus")).to_contain_text("Setup required")
     page.locator("#emailConnectionSetup > summary").click()
+    page.locator("#emailMoreOptions").evaluate("e=>e.open=true")
     page.fill("#gateway_url", gateway)
     page.fill("#gateway_key", key)
     page.fill("#test_recipient", "operator@example.org")
@@ -151,6 +152,7 @@ with sync_playwright() as pw:
     assert "attachment" not in requests[-1]
     assert key not in requests[-1]["text"]
 
+    page.locator("#reportPreview").evaluate("e=>e.open=true")
     page.click("#previewReport")
     expect(page.locator("#reportText")).to_contain_text("Activity log — last 20 entries")
     page.once("dialog", lambda dialog: dialog.accept())
@@ -312,9 +314,9 @@ with sync_playwright() as pw:
     assert migrated[legacy_ids[1]["id"]]["status"] == "suppressed"
     assert migrated[legacy_ids[2]["id"]]["status"] == "queued"
     assert migrated[legacy_ids[3]["id"]]["status"] == "suppressed"
-    assert migrated[legacy_ids[4]["id"]] == legacy_ids[4]
-    assert migrated[legacy_ids[5]["id"]] == legacy_ids[5]
-    assert migrated[legacy_ids[6]["id"]] == legacy_ids[6]
+    assert migrated[legacy_ids[4]["id"]] == {**legacy_ids[4], "label": "Daily report"}
+    assert migrated[legacy_ids[5]["id"]] == {**legacy_ids[5], "label": "System alert"}
+    assert migrated[legacy_ids[6]["id"]] == {**legacy_ids[6], "label": "System alert"}
     assert len(page.evaluate(read_state)["activeAlerts"]) == 2
     for _ in range(3):
         page.evaluate("alertSender.retry()")
@@ -399,13 +401,13 @@ with sync_playwright() as pw:
     other_tab.close()
     page.reload()
 
-    # An independent database must have no recipients, access key, or outgoing mail inherited.
+    # A new database reuses the installation connection without inheriting recipients or outgoing mail.
     page.click('nav [data-panel="databasePanel"]')
     page.fill("#dbName", "Independent email database")
     page.locator("#createDb button").click()
     expect(page.locator("#heading")).to_have_text("Independent email database")
     page.click('nav [data-panel="reportsPanel"]')
-    expect(page.locator("#gateway_key")).to_have_value("")
+    expect(page.locator("#gateway_key")).to_have_value(key)
     expect(page.locator("#gateway_key")).to_be_hidden()
     expect(page.locator("#test_recipient")).to_have_value("")
     expect(page.locator("#email_enabled")).not_to_be_checked()

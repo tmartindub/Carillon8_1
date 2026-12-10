@@ -65,19 +65,23 @@
 <div class="adminColumns"><div>
 <label class="check"><input type="checkbox" id="email_enabled"> Enable email</label>
 <label>Alert recipients<input id="email_recipients" type="text"></label>
-<label>Test recipient<input id="test_recipient" type="text"></label>
 </div><div>
 <label>Morning report recipients<input id="morning_report_recipients" type="text"></label>
 <div class="morningReportTime"><label for="morning_time">Morning report time on this iPad</label>
 <input id="morning_time" type="time" step="60" value="05:00" aria-describedby="morningTimeHelp">
 <p id="morningTimeHelp">Leave the time blank to disable morning delivery.</p></div>
-<p>Keep Carillon visible and awake. Saved pending messages retry when the app is online.</p>
+</div></div>
+<p>Keep Westminster Chimes and Carillon Bells visible and awake. Saved pending messages retry when the app is online.</p>
+<p>Use Save below to keep these settings. A test asks for confirmation before sending.</p>
 <button id="testEmail" type="button">Send test message…</button>
+<p id="composeInfo" role="status"></p>
+<details id="emailMoreOptions"><summary>More email options</summary>
+<label>Test recipient (optional)<input id="test_recipient" type="text"></label>
+<p>Leave this blank to send a test to Alert recipients, or Morning report recipients if no Alert recipients are entered.</p>
 <button id="testMorning" type="button">Send test morning report…</button>
-<button id="previewReport" type="button">Preview report</button>
-<p id="composeInfo" role="status"></p></div></div>
-<details id="emailConnectionSetup"><summary>Connection setup</summary>
-<p>These settings are normally entered once by the person setting up Carillon. Existing saved connection settings remain in use.</p>
+</details>
+<details id="emailConnectionSetup"><summary>Installer settings</summary>
+<p>The installer enters this connection once on this iPad. It is shared by databases on this device; recipients and morning settings belong to each database. No service login is needed for everyday use.</p>
 <div class="adminColumns"><div>
 <label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev"></label>
 <label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
@@ -91,8 +95,10 @@
 <p>The Gmail app password is configured in the sending gateway.</p></details></div></div></details>
 </div>
 <p id="emailDeliveryStatus" role="status">Email delivery is not configured.</p>
+<ul id="emailDeliveryList" aria-label="Recent email delivery"></ul>
 <button id="retryEmail" type="button">Retry pending email</button>
 <details id="reportPreview"><summary>Daily report</summary><h3>Daily report</h3>
+<button id="previewReport" type="button">Preview report</button>
 <button id="refreshReport">Refresh report</button> <button id="saveReport" disabled>Save daily report</button>
 <button id="htmlReport" disabled>Save HTML daily report</button> <button id="mailReport" type="button">Send report as email text…</button>
 <p id="reportNote">Today's schedule and recent activity are included in the email body. No attachment is needed.</p><pre id="reportText" style="font:20px/1.55 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details></section>

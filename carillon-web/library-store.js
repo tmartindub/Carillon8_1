@@ -82,5 +82,5 @@ const ChurchStore=(()=>{
     }
     return stamp+' - '+message;
   }
-  return {original,open,get,all,newDatabase,activate,copyAudio,saveLastPlayback,activityText,info:db=>all(db,'profile',keyRange('audio-info'))};
+  return {original,open,get,all,write,newDatabase,activate,copyAudio,saveLastPlayback,activityText,info:db=>all(db,'profile',keyRange('audio-info'))};
 })();

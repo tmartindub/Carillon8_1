@@ -154,7 +154,7 @@ async function waitReady(p){await p.locator('#offline').filter({hasText:'Ready t
     await p.locator('#closePanel').click();
     assert.equal(await p.locator('#libraryCount').textContent(),'3 songs','Silence filtering removed a library recording');
     assert.match(await p.locator('#count').textContent(),/^2 today \/ 0 queued$/);
-    await p.locator('nav [data-panel="reportsPanel"]').click();await p.locator('#previewReport').click();
+    await p.locator('nav [data-panel="reportsPanel"]').click();await p.locator('#reportPreview').evaluate(e=>e.open=true);await p.locator('#previewReport').click();
     await p.waitForFunction(()=>document.querySelector('#reportText').textContent.includes('Morning quiet'));
     const report=await p.locator('#reportText').textContent();
     for(const label of ['Morning quiet','Service quiet','Before quiet','After quiet'])assert.equal(report.split(label).length-1,1,label);

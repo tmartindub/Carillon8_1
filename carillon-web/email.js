@@ -1,6 +1,7 @@
 'use strict';
 const CarillonEmail=(()=>{
   const unchanged=Symbol('unchanged');
+  const jobLabels={test:'Test message',report:'Daily report','morning-test':'Morning report test',morning:'Morning report',alert:'System alert'};
   const addresses=value=>[...new Set(String(value||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean))];
   function settings(mail){
     let url;try{url=new URL(mail.gateway_url||'');}catch(error){throw Error('Enter the HTTPS sending gateway URL before enabling email.');}
@@ -35,6 +36,13 @@ const CarillonEmail=(()=>{
         request.onsuccess=()=>{
           try{
             const state=request.result||{installation:crypto.randomUUID(),jobs:[],notice:'No email has been sent from this database.'};
+            let labelsChanged=false;
+            for(const job of state.jobs)if(!job.label){
+              job.label=job.kind==='alert'&&/(?:^|\r?\n)Silence started: /.test(job.text||'')?'Silence started':
+                job.kind==='alert'&&/(?:^|\r?\n)Silence ended; previous manual mute restored(?:\r?\n|$)/.test(job.text||'')?'Silence ended':
+                jobLabels[job.kind]||'Email message';
+              labelsChanged=true;
+            }
             let coalesced=false;
             if(write&&!state.alertQueueCoalesced){
               // Keep the first pending alert for each unresolved problem when upgrading.
@@ -59,7 +67,7 @@ const CarillonEmail=(()=>{
               if(suppressed)state.notice='Suppressed '+suppressed+' duplicate pending alert emails. The first alert for each problem is kept.';
             }
             result=change(state);
-            if(write&&(result!==unchanged||coalesced))store.put(state,'emailDelivery');
+            if(write&&(result!==unchanged||coalesced||labelsChanged))store.put(state,'emailDelivery');
             if(result===unchanged)result=undefined;
           }catch(error){transaction.abort();reject(error);}
         };
@@ -69,18 +77,34 @@ const CarillonEmail=(()=>{
     }
     async function show(){
       const mail=api.plan()?.mail||{};
-      let connection;
-      try{settings(mail);connection='Connection configured.'+(Number(mail.email_enabled)?'':' Email is off.');}
-      catch(error){connection='Connection setup is required before email can be enabled. Open Connection setup below.';}
+      let connection,transport;
+      try{transport=settings(mail);connection='Email connection saved.'+(Number(mail.email_enabled)?'':' Email is off.');}
+      catch(error){connection='Setup required. Open Installer settings below.';}
       const connectionStatus=document.getElementById('emailConnectionStatus');
       if(connectionStatus)connectionStatus.textContent=connection;
       const state=await update(state=>({notice:state.notice,pending:state.jobs.filter(job=>job.status==='queued').length,
         uncertain:state.jobs.filter(job=>job.status==='unknown').length,failed:state.jobs.filter(job=>job.status==='failed').length,
         suppressed:state.jobs.filter(job=>job.status==='suppressed').length,
+        recent:[...state.jobs].reverse().sort((a,b)=>b.createdAt-a.createdAt).slice(0,5),
         morning:state.morningStatus?.date===BellSchedule.dateKey(new Date())?state.morningStatus.detail:''}),false);
       message(state.notice+(state.pending?' '+state.pending+' pending.':'')+(state.failed?' '+state.failed+' failed.':'')+
         (state.uncertain?' '+state.uncertain+' uncertain; check Gmail Sent Mail before resending.':'')+
         (state.suppressed?' '+state.suppressed+' duplicate alerts suppressed.':'')+(state.morning?' '+state.morning:''));
+      const list=document.getElementById('emailDeliveryList');
+      if(list){
+        list.replaceChildren();
+        for(const job of state.recent){
+          let status=job.status==='sent'?'Accepted by Gmail':job.status==='unknown'?'Uncertain; check Sent Mail before sending another copy':
+            job.status==='failed'?'Failed':job.status==='suppressed'?'Duplicate suppressed':'Pending';
+          if(job.status==='queued')status=!Number(mail.email_enabled)?'Pending; email is off':!navigator.onLine?'Pending; iPad is offline':
+            !transport||job.awaitingSilenceSettings?'Pending; check email setup':job.endpoint!==transport.url?'Pending; saved for the previous connection':
+            job.leaseUntil>Date.now()?'Sending':job.attempts>0?'Waiting to retry':'Pending';
+          const row=document.createElement('li');
+          row.textContent=job.label+' — '+new Date(job.createdAt).toLocaleString()+' — '+status;
+          list.append(row);
+        }
+        if(!state.recent.length){const row=document.createElement('li');row.textContent='No email messages are recorded for this database yet.';list.append(row);}
+      }
     }
     async function enqueue(kind,to,subject,text,morningDate,expectedRevision=api.emailRevision(),conditionKey=''){
       if(expectedRevision!==api.emailRevision())throw Error('Email settings changed while the report was being prepared. Send a fresh report.');
@@ -97,7 +121,7 @@ const CarillonEmail=(()=>{
         if(state.jobs.some(job=>job.id===id)||morningDate&&state.lastMorning===morningDate)return unchanged;
         state.jobs=state.jobs.filter(job=>job.status==='queued'||now-job.createdAt<7*86400000);
         if(state.jobs.filter(job=>job.status==='queued').length>=30)throw Error('The email queue is full. Check delivery before adding more reports.');
-        state.jobs.push({id,kind,to:destinations,subject,text,endpoint:transport.url,createdAt:now,status:'queued',attempts:0,nextAttempt:0});
+        state.jobs.push({id,kind,label:jobLabels[kind]||'Email message',to:destinations,subject,text,endpoint:transport.url,createdAt:now,status:'queued',attempts:0,nextAttempt:0});
         if(conditionKey)state.jobs[state.jobs.length-1].alertKey=conditionKey;
         if(conditionKey)state.activeAlerts=[...activeAlerts,{key:conditionKey,at:now,messageId:id}];
         if(morningDate){
@@ -128,7 +152,7 @@ const CarillonEmail=(()=>{
             if(item.status==='queued'&&item.suppressAfterLease&&(!item.leaseUntil||item.leaseUntil<=now)){item.status='suppressed';state.notice='Duplicate pending alert emails were suppressed.';changed=true;}
             if(item.status==='queued'&&now-item.createdAt>7*86400000){
               item.status='failed';item.deliveryNotice={status:'failed',detail:'Expired after seven days.'};
-              expiredNotices.push('Email failed: '+item.subject+' (expired after seven days).');
+              expiredNotices.push('Email failed: '+item.subject+' ['+item.label+'; created '+new Date(item.createdAt).toLocaleString()+'] (expired after seven days).');
               state.notice='An unsent email expired after seven days. Generate a fresh report.';changed=true;
             }
             if(item.status==='queued'&&item.silenceTransition&&item.awaitingSilenceSettings&&!item.endpoint){
@@ -177,7 +201,8 @@ const CarillonEmail=(()=>{
           if(item){
             if(item.deliveryNotice?.status!==outcome||item.deliveryNotice?.detail!==notice){
               const label=outcome==='sent'?'Email sent: ':outcome==='unknown'?'Email acceptance uncertain: ':outcome==='failed'?'Email failed: ':'Email waiting to retry: ';
-              noticesToLog.push(label+job.subject+(outcome==='sent'?'':responseCode?' (HTTP '+responseCode+').':'. Gateway unavailable.'));
+              noticesToLog.push(label+job.subject+' ['+job.label+'; created '+new Date(job.createdAt).toLocaleString()+']'+
+                (outcome==='sent'?'':responseCode?' (HTTP '+responseCode+').':'. Gateway unavailable.'));
               item.deliveryNotice={status:outcome,detail:notice};
             }
             item.status=outcome;if(job.kind==='morning')item.authRejected=authRejected;
@@ -209,7 +234,8 @@ const CarillonEmail=(()=>{
         api.plan().name+' — Westminster Chimes and Carillon Bells'+(morning?' — Morning Health Report':' — Daily Report'),await SystemReport.text(api),undefined,revision);
     }
     async function test(){
-      await enqueue('test',api.plan().mail?.test_recipient,api.plan().name+' — Westminster Chimes and Carillon Bells — Test Message','The Westminster Chimes and Carillon Bells email sending connection is working.');
+      const mail=api.plan().mail||{};
+      await enqueue('test',mail.test_recipient||mail.email_recipients||mail.morning_report_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — Test Message','The Westminster Chimes and Carillon Bells email sending connection is working.');
     }
     async function alert(text,key=text){
       const mail=api.plan()?.mail||{};
@@ -253,7 +279,7 @@ const CarillonEmail=(()=>{
           if(state.jobs.filter(job=>job.status==='queued').length>=30)throw Error('The email queue is full. Check delivery before adding more reports.');
           const body='Westminster Chimes and Carillon Bells\n'+api.plan().name+'\n'+new Date(current.at).toLocaleString()+'\n\n'+text;
           if(new TextEncoder().encode(body).length>2*1024*1024)throw Error('The silence notice exceeds the email-body limit. Nothing was sent.');
-          state.jobs.push({id:crypto.randomUUID(),kind:'alert',silenceTransition:true,to:configurationError?[]:to,
+          state.jobs.push({id:crypto.randomUUID(),kind:'alert',label:current.reasons?'Silence started':'Silence ended',silenceTransition:true,to:configurationError?[]:to,
             subject:'Westminster Chimes and Carillon Bells - System Alert',text:body,endpoint:configurationError?'':transport.url,
             createdAt:current.at,status:'queued',attempts:0,nextAttempt:0});
           if(configurationError)state.jobs[state.jobs.length-1].awaitingSilenceSettings=true;
