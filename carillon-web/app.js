@@ -35,7 +35,7 @@
   const filename = path=>path.replace(/\\/g,'/').split('/').pop().toLowerCase();
   function status(s){$('state').textContent=s;if(checkMode)$('checkState').textContent=s;}
   function report(s){status(s);}
-  function item(text){const li=document.createElement('li');li.textContent=text;return li;}
+  function item(text,at){const li=document.createElement('li');li.textContent=text;if(at!==undefined)li.dataset.at=String(at);return li;}
 
   let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null;
   const savedAudio=new Map();
@@ -84,11 +84,20 @@
     ChurchStore.saveLastPlayback(db,lastPlayback).catch(()=>{});
   }
   function history(message){
-    if(!checkMode&&plan&&plan.logging===false)return;
-    const li=item(new Date().toLocaleString()+' · '+message);
-    $('log').prepend(li);while($('log').children.length>60) $('log').lastChild.remove();
-    const tx=db.transaction('history','readwrite'),store=tx.objectStore('history');
-    store.put(li.textContent,Date.now()+'-'+Math.random());store.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));
+    if(!checkMode&&plan&&plan.logging===false)return Promise.resolve(false);
+    const at=Date.now(),text=ChurchStore.activityText(message,at);
+    return new Promise(resolve=>{
+      const tx=db.transaction(['profile','history'],'readwrite'),profile=tx.objectStore('profile');
+      const order=profile.get('historyOrder');
+      order.onsuccess=()=>{
+        const next=(Number(order.result)||0)+1;profile.put(next,'historyOrder');
+        tx.objectStore('history').put(text,at+'-z'+String(next).padStart(20,'0'));
+      };
+      tx.oncomplete=()=>{
+        $('log').prepend(item(text,at));while($('log').children.length>1000)$('log').lastChild.remove();resolve(true);
+      };
+      tx.onabort=()=>{status('Activity log could not be saved. Check available iPad storage.');resolve(false);};
+    });
   }
   function rebuild(now=new Date(),earliest=now.getTime()){
     const today=plan?S.dailyEvents(plan,now,true):[];
@@ -259,10 +268,10 @@
       if(S.silence(plan,new Date())){busy=false;controls();history('Skipped scheduled song during silence: '+title(event.song.path));return;}
       activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
-      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);
+      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played Song: '+activeSong);
         if(!checkMode){operatorApi.email.clearAlert('scheduled-playback');operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(event.song))operatorApi.email.clearAlert('random-music');}
       }
-    }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history(e.message);status(e.message);busy=false;repeats=0;controls();if(!checkMode){
+    }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history('ERROR: '+e.message);status(e.message);busy=false;repeats=0;controls();if(!checkMode){
       const random=OperatorTools.randomSong(event.song),row=random?OperatorTools.activeSlot(plan,new Date()):null;
       operatorApi.email.alert('Scheduled playback failed: '+e.message+(row?' Active random collection: '+(row.folder||'(not configured)')+'.':''),random?'random-music':'scheduled-playback');
     }}}
@@ -271,11 +280,11 @@
     if(!busy)return;
     if(repeats>1 && !S.silence(plan,new Date())){
       repeats--;player.currentTime=0;const stamp=generation;
-      player.play().then(()=>{if(!checkMode)operatorApi.email.clearAlert('repeated-playback');}).catch(e=>{if(stamp===generation){stop(e.message);history(e.message);if(!checkMode)operatorApi.email.alert('Repeated playback failed: '+e.message,'repeated-playback');}});return;
+      player.play().then(()=>{if(stamp!==generation)return;rememberPlayback(activeSong);history('Played Song: '+activeSong);if(!checkMode)operatorApi.email.clearAlert('repeated-playback');}).catch(e=>{if(stamp===generation){stop(e.message);history('ERROR: '+e.message);if(!checkMode)operatorApi.email.alert('Repeated playback failed: '+e.message,'repeated-playback');}});return;
     }
     const ended=activeEvent;activeEvent=null;
     if(ended){
-      noteEvent(ended,{end:Date.now()});history('Finished '+activeSong);
+      noteEvent(ended,{end:Date.now()});
     }
     if(checkMode && ended && ended.at===plan.checkpoints[plan.checkpoints.length-1]){
       stop('Check finished. Review the recorded results below.');return;
@@ -283,7 +292,7 @@
     if(activeSong)$('playerTitle').textContent='Last played: '+activeSong;
     repeats=0;busy=false;prepareManual();controls();status(armed?'Bells are on.':'Bells stopped.');
   };
-  player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('Audio could not be read.');if(!checkMode)operatorApi.email.alert('Audio could not be read. Bells stopped.','audio-read');};
+  player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('ERROR: Audio could not be read.');if(!checkMode)operatorApi.email.alert('Audio could not be read. Bells stopped.','audio-read');};
   $('arm').onclick=async()=>{
     if(!armed && dirty){status('Save or cancel the song edits first.');controls();return;}
     if(armed){stop('Bells stopped.');rememberRunning(false);history('Stopped by operator');return;}
@@ -294,7 +303,7 @@
       // Safari needs the first play call within the tap. Respect silence during the confirmation.
       player.muted=userMuted||!!S.silence(plan,new Date());player.src='test-chime.mp3';repeats=0;await player.play();
       if(stamp===generation){const synced=ChurchCalendar.sync(plan);if(synced!==plan)await save(synced);if(stamp!==generation)return;rememberRunning(true);status('Bells are on.');history('Schedule started');if(!checkMode){operatorApi.email.clearAlert('schedule-enable');operatorApi.email.clearAlert('foreground');}}
-    }catch(e){if(stamp===generation){stop('Could not start audio. '+e.message);if(!checkMode)operatorApi.email.alert('Could not enable the bell schedule: '+e.message,'schedule-enable');}}
+    }catch(e){if(stamp===generation){stop('Could not start audio. '+e.message);history('ERROR: Could not enable the schedule: '+e.message);if(!checkMode)operatorApi.email.alert('Could not enable the bell schedule: '+e.message,'schedule-enable');}}
   };
   async function playSelected(){
     if(!selected||busy||S.silence(plan,new Date())){status('Playback unavailable during a silence window.');return;}
@@ -303,8 +312,8 @@
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
       const key=manualKey(selected);
       player.src=songUrl(selected,key);player.muted=userMuted;repeats=selected.repeats||1;activeSong=recordingTitle(selected,key);busy=true;controls();
-      await player.play();if(stamp===generation){rememberPlayback(activeSong);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played '+activeSong);controls();if(!checkMode){operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(selected))operatorApi.email.clearAlert('random-music');}}
-    }catch(e){if(stamp===generation){busy=false;repeats=0;status(e.message);controls();}}
+      await player.play();if(stamp===generation){rememberPlayback(activeSong);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played Song: '+activeSong);controls();if(!checkMode){operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(selected))operatorApi.email.clearAlert('random-music');}}
+    }catch(e){if(stamp===generation){busy=false;repeats=0;status(e.message);history('ERROR: Manual playback failed: '+e.message);controls();}}
   }
   $('play').onclick=playSelected;
   $('stopAudio').onclick=()=>{
@@ -313,15 +322,87 @@
   };
   $('pause').onclick=async()=>{
     if(!busy)return;
-    if(player.paused){try{await player.play();}catch(e){status(e.message);}}else player.pause();
+    if(player.paused){try{await player.play();}catch(e){status(e.message);history('ERROR: Could not resume playback: '+e.message);}}else player.pause();
     controls();
   };
   player.ontimeupdate=()=>{$('progress').value=player.duration>0?player.currentTime/player.duration:0;};
   $('mute').onclick=()=>{userMuted=!userMuted;player.muted=userMuted||!!S.silence(plan,new Date());$('mute').textContent=userMuted?'Unmute':'Mute';};
   $('volume').oninput=()=>{player.volume=Number($('volume').value)/100;};
   let maintenancePending=false,maintenanceAttempt='';
+  let dailyReceipt=null,dailyPending=false,dailyRetryAfter=0;
+  async function dailyMaintenance(now){
+    if(checkMode||!db||editingLocked||maintenancePending||dailyPending||performance.now()<dailyRetryAfter)return;
+    const date=S.dateKey(now),minutes=now.getHours()*60+now.getMinutes();
+    if(minutes<5||dailyReceipt&&(!armed||dailyReceipt.scheduleDate===date)&&(minutes<10||dailyReceipt.trimDate===date))return;
+    dailyPending=true;
+    let next=plan,nextRevision=revision,receipt,notices=[];
+    try{
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['profile','history'],'readwrite'),profile=tx.objectStore('profile'),log=tx.objectStore('history');
+        const current=profile.get('current');
+        current.onsuccess=()=>{
+          if((current.result?.revision||0)!==revision){tx.abort();return;}
+          next=plan;nextRevision=revision;
+          const saved=profile.get('dailyMaintenance');
+          saved.onsuccess=()=>{
+            receipt={...(saved.result||{})};
+            const sync=armed&&receipt.scheduleDate!==date,trim=minutes>=10&&receipt.trimDate!==date;
+            if(!sync&&!trim)return;
+            const finish=count=>{
+              if(sync){
+                next=ChurchCalendar.sync(plan);
+                if(next!==plan){nextRevision=revision+1;profile.put({revision:nextRevision,plan:next},'current');}
+                receipt.scheduleDate=date;
+                notices.push('Total Songs played yesterday: '+count,'Daily schedule maintenance completed');
+              }
+              if(trim){
+                const cutoff=new Date(now);cutoff.setDate(cutoff.getDate()-30);
+                log.delete(IDBKeyRange.upperBound(String(cutoff.getTime()),true));
+                receipt.trimDate=date;notices.push('Daily 30-day log trim completed');
+              }
+              profile.put(receipt,'dailyMaintenance');
+              if(plan.logging===false)return;
+              const order=profile.get('historyOrder');
+              order.onsuccess=()=>{
+                let sequence=Number(order.result)||0;
+                for(const message of notices)log.put(ChurchStore.activityText(message,now.getTime()),now.getTime()+'-z'+String(++sequence).padStart(20,'0'));
+                profile.put(sequence,'historyOrder');
+              };
+            };
+            if(!sync){finish(0);return;}
+            const start=new Date(now);start.setHours(0,0,0,0);const end=start.getTime();start.setDate(start.getDate()-1);
+            let count=0;const entries=log.openCursor(IDBKeyRange.bound(String(start.getTime()),String(end),false,true));
+            entries.onsuccess=()=>{
+              const entry=entries.result;
+              if(!entry){finish(count);return;}
+              const text=ChurchStore.activityText(String(entry.value),Number(String(entry.key).split('-')[0]));
+              if(text&&/ - Played Song: /.test(text))count++;
+              entry.continue();
+            };
+          };
+        };
+        tx.oncomplete=resolve;tx.onabort=()=>reject(Error('The daily maintenance changes could not be saved.'));
+      });
+      dailyReceipt=receipt;
+      if(next!==plan){selected=next.songs[plan.songs.indexOf(selected)]||null;plan=next;revision=nextRevision;render();}
+      else if(notices.includes('Daily schedule maintenance completed'))rebuild(now);
+      if(plan.logging!==false){
+        for(const message of notices)$('log').prepend(item(ChurchStore.activityText(message,now.getTime()),now.getTime()));
+        while($('log').children.length>1000)$('log').lastChild.remove();
+      }
+      if(notices.includes('Daily 30-day log trim completed')){
+        const cutoff=new Date(now);cutoff.setDate(cutoff.getDate()-30);
+        for(const entry of [...$('log').children])if(Number(entry.dataset.at)<cutoff.getTime())entry.remove();
+      }
+      operatorApi.email.clearAlert('daily-maintenance');
+    }catch(error){
+      dailyRetryAfter=performance.now()+60000;
+      history('Daily maintenance failed: '+error.message);status('Daily maintenance failed; another attempt will be made.');
+      operatorApi.email.alert('Daily maintenance failed: '+error.message,'daily-maintenance');
+    }finally{dailyPending=false;}
+  }
   async function annualMaintenance(now){
-    if(checkMode||!armed||busy||editingLocked||maintenancePending||now.getMonth()!==0)return;
+    if(checkMode||!armed||busy||editingLocked||maintenancePending||dailyPending||now.getMonth()!==0)return;
     const year=now.getFullYear(),minutes=now.getHours()*60+now.getMinutes();
     const settings=now.getDate()>=2&&minutes>=15&&plan.settingsYear!==year;
     const groups=now.getDate()===3&&minutes>=2&&plan.groupsYear!==year;
@@ -334,7 +415,7 @@
       if(settings){const special=ChurchCalendar.holyDates(plan.special||{},now);next={...next,special,windows:ChurchDatabase.specialWindows(special),settingsYear:year};}
       if(groups)next={...ChurchCalendar.recalculateGroups(next,now),groupsYear:year};
       await save(next,false,'Annual calendar updated.');history('Annual calendar updated.');operatorApi.email.clearAlert('annual-calendar');
-    }catch(e){stop('Calendar update failed. '+e.message);if(!checkMode)operatorApi.email.alert('Calendar update failed. '+e.message,'annual-calendar');}
+    }catch(e){stop('Calendar update failed. '+e.message);history('ERROR: Calendar update failed. '+e.message);if(!checkMode)operatorApi.email.alert('Calendar update failed. '+e.message,'annual-calendar');}
     finally{maintenancePending=false;}
   }
   let lastTimerGap=0;
@@ -388,7 +469,7 @@
         }).finally(()=>{silenceNoticePending=false;});
       }
     }
-    operatorApi.email.tick(now);if(!armed||silence)return;
+    dailyMaintenance(now);operatorApi.email.tick(now);if(!armed||silence)return;
     if(!busy&&cursor<events.length&&events[cursor].at<=now.getTime()) dispatch(events[cursor++]);
     else annualMaintenance(now);
   }
@@ -832,19 +913,21 @@
   }
   const operatorApi={
     plan:()=>plan, save, starter:starterSong, poolKeys,
-    emailDatabase:()=>db,emailEnabled:()=>!checkMode,emailRevision:()=>revision,
+    emailDatabase:()=>db,emailEnabled:()=>!checkMode,emailRevision:()=>revision,emailNotice:history,
     async reportAdministration(){
       const entries=await read('profile','administrationHistory');
       return Array.isArray(entries)?entries.slice(0,10):[];
     },
     reportHistory(){
-      const cutoff=IDBKeyRange.lowerBound(String(Date.now()-30*86400000));
+      const oldest=new Date();oldest.setDate(oldest.getDate()-30);
+      const cutoff=IDBKeyRange.lowerBound(String(oldest.getTime()));
       return new Promise((resolve,reject)=>{
         const result=[],request=db.transaction('history').objectStore('history').openCursor(cutoff,'prev');
         request.onsuccess=()=>{
           const cursor=request.result;
           if(!cursor||result.length>=20){resolve(result);return;}
-          result.push({at:Number(String(cursor.key).split('-')[0]),text:String(cursor.value)});
+          const at=Number(String(cursor.key).split('-')[0]),text=ChurchStore.activityText(String(cursor.value),at);
+          if(text)result.push({at,text});
           cursor.continue();
         };
         request.onerror=()=>reject(request.error);
@@ -906,18 +989,19 @@
       window.history.replaceState(null,'','./');
       openPanel(document.querySelector('nav [data-panel='+landing+'Panel]'));
     }
-    const logStore=db.transaction('history','readwrite').objectStore('history');
-    logStore.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));
+    const logStore=db.transaction('history').objectStore('history');
     const req=logStore.openCursor(null,'prev'),recent=[];
     req.onsuccess=()=>{
       const cursor=req.result;
-      if(cursor&&recent.length<60){
+      if(cursor&&recent.length<1000){
         if(!checkMode&&!lastPlayback){
-          const match=/ · (?:Started|Played) ([\s\S]+)$/.exec(cursor.value);
+          const match=/(?: · (?:Started|Played) | - Played Song: )([\s\S]+)$/.exec(cursor.value);
           const at=Number(String(cursor.key).split('-')[0]);
           if(match&&Number.isFinite(at)){lastPlayback={name:match[1],at};showLastPlayback();}
         }
-        recent.push(item(cursor.value));cursor.continue();
+        const at=Number(String(cursor.key).split('-')[0]),text=ChurchStore.activityText(String(cursor.value),at);
+        const cutoff=new Date();cutoff.setDate(cutoff.getDate()-30);
+        if(text&&(!Number.isFinite(at)||at>=cutoff.getTime()))recent.push(item(text,at));cursor.continue();
       }
       else $('log').replaceChildren(...recent);
     };

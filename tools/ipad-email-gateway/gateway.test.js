@@ -195,11 +195,14 @@ test('SMTP composition sends a formatted daily report with the exact plain-text 
   assert.doesNotMatch(options.html,/font-weight:bold/);
   for(const tag of options.html.match(/<(?:h1|h2|th|td|li)\b[^>]*>/g)||[])assert.match(tag,/font-weight:normal/);
   assert.match(options.html,/line-height:1\.5/);assert.match(options.html,/&lt;img src=x onerror=&quot;send\(\)&quot;&gt;/);
-  assert.match(options.html,/<h1[^>]*>Carillon Bells — Daily Report<\/h1>/);
+  assert.match(options.html,/<h1[^>]*>Westminster Chimes and Carillon Bells — Daily Report<\/h1>/);
   assert.match(options.html,/<table\b/);assert.equal((options.html.match(/<th scope="col"/g)||[]).length,4);
   for(const label of ['Time','Song','Playlist','Repeats'])assert.match(options.html,new RegExp('<th[^>]*>'+label+'<\\/th>'));
   assert.match(options.html,/<td[^>]*>07:00:00<\/td>/);assert.match(options.html,/<td[^>]*>×2<\/td>/);
-  assert.equal((options.html.match(/<ol\b/g)||[]).length,2);assert.equal((options.html.match(/<li\b/g)||[]).length,3);
+  assert.equal((options.html.match(/<ol\b/g)||[]).length,1);assert.equal((options.html.match(/<ul\b/g)||[]).length,1);
+  const activity=options.html.split('>Activity Log — Last 20 Entries</h2>')[1];
+  assert.match(activity,/^<ul style="[^"]*list-style:none;padding:0;/);assert.doesNotMatch(activity,/<ol\b/);
+  assert.equal((options.html.match(/<li\b/g)||[]).length,3);
   assert.match(options.html,/O&#39;Brien/);assert.match(options.html,/Literal &amp;amp; remains literal/);
   assert.doesNotMatch(options.html,/<img\b|<script\b/i);
   const parsed=spawnSync('C:\\Users\\marti\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe',['-c',
@@ -238,7 +241,7 @@ test('ambiguous schedule separators preserve the whole row, while log pipes rema
   assert.match(options.html,/<td colspan="4"[^>]*>09:00:00 \| Bell \| Song \| Playlist \| ×1<\/td>/);
   assert.equal((options.html.match(/<li\b/g)||[]).length,2);
   assert.match(options.html,/Started Bell \| Song &lt;unsafe&gt;<\/li>/);
-  assert.match(options.html,/<h1[^>]*>Carillon Bells — Daily Report<\/h1>/);
+  assert.match(options.html,/<h1[^>]*>Westminster Chimes and Carillon Bells — Daily Report<\/h1>/);
 });
 
 test('incomplete or duplicated report markers safely fall back without losing text',async()=>{

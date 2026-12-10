@@ -120,7 +120,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
       const db=await ChurchStore.open(ChurchStore.original);
       await new Promise((ok,no)=>{
         const tx=db.transaction('history','readwrite'),s=tx.objectStore('history');
-        for(let i=0;i<75;i++)s.put('Earlier session · Played Bell '+i,(Date.now()-80000+i*1000)+'-test');
+        s.clear();
+        for(let i=0;i<75;i++)s.put('Played Bell '+i,(Date.now()-80000+i*1000)+'-test');
         tx.oncomplete=ok; tx.onabort=()=>no(tx.error);
       });
       db.close();
@@ -128,10 +129,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p.click("#openReportTab")
     expect(p.locator("#reportText")).to_contain_text("Activity log — last 20 entries")
     rendered=p.locator("#reportText").text_content()
-    for text in ["St Agnes","Played Bell 55","Played Bell 74","Today's schedule", "Administration — last 10 entries"]:
+    for text in ["St Agnes","Played Song: Bell 55","Played Song: Bell 74","Today's schedule", "Administration — last 10 entries"]:
         assert text in rendered, text
-    assert rendered.count("Played Bell ") == 20
-    assert "Played Bell 54" not in rendered and "Played Bell 0" not in rendered
+    assert rendered.count("Played Song: Bell ") == 20
+    assert "Played Song: Bell 54" not in rendered and "Played Song: Bell 0" not in rendered
     for text in ["Full playlist", "Starter chime", "./Random", "Browser storage", "Remaining", "Next by time"]:
         assert text not in rendered, text
     with p.expect_download() as download:

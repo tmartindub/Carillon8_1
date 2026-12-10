@@ -65,7 +65,7 @@ with sync_playwright() as pw:
     covers_viewport()
     # Let the real scheduler dispatch a bell, with the overlay still present and the network off.
     page.evaluate("advance(2175)")
-    expect(page.locator("#log")).to_contain_text("Finished Starter chime")
+    expect(page.locator("#log")).to_contain_text("Played Song: Starter chime")
     expect(page.locator("#lastPlayed")).to_have_text("Starter chime")
     expect(page.locator("#lastPlayedTime")).to_have_attribute("datetime", "2026-12-06T12:00:00.175Z")
     expect(page.locator("#arm")).to_be_checked()

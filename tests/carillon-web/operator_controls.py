@@ -87,7 +87,7 @@ with sync_playwright() as pw:
     page.reload()
     page.get_by_role("button", name="Random Music Generator",exact=False).click()
     page.click("#play")
-    expect(page.locator("#log")).to_contain_text("Played Peal")
+    expect(page.locator("#log")).to_contain_text("Played Song: Peal")
     page.wait_for_function("document.querySelector('audio').ended")
 
     panel("handsPanel")
@@ -109,7 +109,7 @@ with sync_playwright() as pw:
     assert page.locator('a[href^="mailto:"]').count() == 0
     with page.expect_download() as report:
         page.click("#saveReport")
-    assert "Played Peal" in Path(report.value.path()).read_text()
+    assert "Played Song: Peal" in Path(report.value.path()).read_text()
     close()
     page.reload()
     panel("handsPanel")

@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     p.locator('.timeGrid input').first.fill(t)
     p.click('#saveSong')
     p.click('#resumeSchedule')
-    expect(p.locator('#log')).to_contain_text('Started 01-Bell', timeout=16000)
+    expect(p.locator('#log')).to_contain_text('Played Song: 01-Bell', timeout=16000)
     p.uncheck('#arm')
     ctx.close()
     assert src.read_bytes() == before

@@ -65,5 +65,22 @@ const ChurchStore=(()=>{
       };
     });
   }
-  return {original,open,get,all,newDatabase,activate,copyAudio,saveLastPlayback,info:db=>all(db,'profile',keyRange('audio-info'))};
+  function activityText(value,at){
+    const text=String(value??'').replace(/[\r\n]+/g,' ');
+    const canonical=/^(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}) - (.*)$/.exec(text);
+    const separator=text.indexOf(' · '),prefix=separator<0?'':text.slice(0,separator);
+    const legacy=separator>=0&&/^\s*\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\D+\d{1,2}:\d{2}/.test(prefix);
+    let message=canonical?canonical[2]:legacy?text.slice(separator+3):text;
+    if(/^Finished(?: |$)/.test(message))return null;
+    message=message.replace(/^Started /,'Played Song: ').replace(/^Played (?!Song: )/,'Played Song: ');
+    let stamp=canonical?.[1];
+    if(!stamp){
+      const date=new Date(at==null?NaN:Number(at));
+      if(!Number.isFinite(date.getTime()))return legacy?prefix+' - '+message:message;
+      stamp=[date.getMonth()+1,date.getDate(),date.getFullYear()].map((n,i)=>String(n).padStart(i===2?4:2,'0')).join('/')+' '+
+        [date.getHours(),date.getMinutes(),date.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+    }
+    return stamp+' - '+message;
+  }
+  return {original,open,get,all,newDatabase,activate,copyAudio,saveLastPlayback,activityText,info:db=>all(db,'profile',keyRange('audio-info'))};
 })();

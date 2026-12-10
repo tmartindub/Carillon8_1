@@ -21,9 +21,10 @@ const SystemReport = (() => {
     else if(!administration.length)lines.push('No administration entries recorded yet.');
     else for(const entry of administration.slice(0,10))lines.push(entry.text);
     lines.push('','── Activity log — last 20 entries ──');
-    if(!Array.isArray(history))lines.push('The playback activity log could not be read.');
-    else if(!history.length)lines.push('No playback activity entries recorded yet.');
-    else for(const entry of history.slice(0,20))lines.push(entry.text);
+    const activity=Array.isArray(history)?history.map(entry=>ChurchStore.activityText(entry.text,entry.at)).filter(Boolean).slice(0,20):null;
+    if(!activity)lines.push('The playback activity log could not be read.');
+    else if(!activity.length)lines.push('No playback activity entries recorded yet.');
+    else lines.push(...activity);
     return lines.join('\n');
   }
   async function text(api,state=api.reportState()){
@@ -54,7 +55,7 @@ const SystemReport = (() => {
     $('htmlReport').onclick=()=>{
       if(!currentFile)return;
       const pre=document.createElement('pre');pre.textContent=$('reportText').textContent;
-      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carillon Bells — Daily report</title><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:20px/1.55 system-ui,sans-serif;max-width:75em;margin:2em auto;padding:1em}</style>'+pre.outerHTML+'</html>';
+      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Westminster Chimes and Carillon Bells — Daily report</title><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:20px/1.55 system-ui,sans-serif;max-width:75em;margin:2em auto;padding:1em}</style>'+pre.outerHTML+'</html>';
       download(new Blob([html],{type:'text/html'}),currentFile.name.replace(/\.txt$/,'.html'));
     };
     return refresh;

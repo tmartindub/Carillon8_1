@@ -62,7 +62,7 @@ with sync_playwright() as pw:
  p.evaluate("advanceTo(new Date(2026,11,5,23,59,59,550).getTime(),86400000)")
  p.click('#arm');p.wait_for_function("document.querySelector('audio').ended")
  p.evaluate('advanceTo(new Date(2026,11,6,0,0,0,180).getTime())')
- expect(p.locator('#log')).to_contain_text('Finished Starter chime',timeout=5000)
+ expect(p.locator('#log')).to_contain_text('Played Song: Starter chime',timeout=5000)
  print('PASS real scheduler rang midnight event on first tick 180 ms after midnight')
  assert not errors,errors
  b.close()

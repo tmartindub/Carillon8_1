@@ -102,7 +102,7 @@ export async function sendGmail(message,env,smtpModule){
         '<td style="'+cellStyle+(column===0?'white-space:nowrap;':column===3?'text-align:center;':'')+'">'+escape(field)+'</td>').join('')+'</tr>';
     }).join('');
     content='<header style="border-top:6px solid #e87524;padding-top:18px;margin-bottom:24px">'+
-      '<h1 style="margin:0 0 12px;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:normal;line-height:1.25">Carillon Bells — Daily Report</h1>'+
+      '<h1 style="margin:0 0 12px;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:normal;line-height:1.25">Westminster Chimes and Carillon Bells — Daily Report</h1>'+
       '<p style="margin:0 0 4px;color:#173650;font-weight:normal;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.5">'+escape(lines[1])+'</p>'+
       '<p style="margin:0;color:#526174;'+textStyle+'">'+escape(lines[2])+'</p></header>'+
       '<h2 style="margin:24px 0 12px;padding:10px 12px;border-left:5px solid #e87524;background:#fff2e7;color:#173650;'+textStyle+'">Today’s Schedule</h2>'+
@@ -113,9 +113,10 @@ export async function sendGmail(message,env,smtpModule){
       ['Administration — Last 10 Entries',lines.slice(administrationIndex+1,activityIndex).filter(line=>line!=='')],
       ['Activity Log — Last 20 Entries',lines.slice(activityIndex+1).filter(line=>line!=='')]
     ]){
+      const activity=title==='Activity Log — Last 20 Entries',tag=activity?'ul':'ol';
       content+='<h2 style="margin:28px 0 12px;padding:10px 12px;border-left:5px solid #e87524;background:#fff2e7;color:#173650;'+textStyle+'">'+title+'</h2>'+
-        '<ol style="margin:0;padding-left:30px;'+textStyle+'">'+entries.map(entry=>
-          '<li style="padding:10px 6px;border-bottom:1px solid #dbe3ec;'+textStyle+'">'+escape(entry)+'</li>').join('')+'</ol>';
+        '<'+tag+' style="margin:0;'+(activity?'list-style:none;padding:0;':'padding-left:30px;')+textStyle+'">'+entries.map(entry=>
+          '<li style="padding:10px 6px;border-bottom:1px solid #dbe3ec;'+textStyle+'">'+escape(entry)+'</li>').join('')+'</'+tag+'>';
     }
   }else{
     content='<h1 style="margin:0 0 20px;padding-top:16px;border-top:6px solid #e87524;color:#173650;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:normal;line-height:1.3">'+escape(message.subject)+'</h1>'+

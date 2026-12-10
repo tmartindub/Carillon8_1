@@ -31,7 +31,7 @@
 <button type="button" role="tab" id="tab-databasePanel" aria-controls="databasePanel" aria-selected="false" tabindex="-1">Database</button>
 </div>
 <p id="adminPaused" hidden>Stop playback and the schedule to edit settings.</p>
-<section id="schedulePanel" hidden><ol id="today"></ol></section><section id="history" hidden><ol id="log"></ol></section><section id="groupsPanel" role="tabpanel" aria-labelledby="tab-groupsPanel" hidden><button id="calcGroups">Recalculate dates for upcoming year</button> Custom group names and dates are preserved.<div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Group</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Play time</th></tr></thead><tbody id="groupRows"></tbody></table></div></section><section id="silencePanel" role="tabpanel" aria-labelledby="tab-silencePanel" hidden>
+<section id="schedulePanel" hidden><ol id="today"></ol></section><section id="history" hidden><ul id="log" aria-label="Activity log, newest first"></ul></section><section id="groupsPanel" role="tabpanel" aria-labelledby="tab-groupsPanel" hidden><button id="calcGroups">Recalculate dates for upcoming year</button> Custom group names and dates are preserved.<div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Group</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Play time</th></tr></thead><tbody id="groupRows"></tbody></table></div></section><section id="silencePanel" role="tabpanel" aria-labelledby="tab-silencePanel" hidden>
 <div id="silenceEditor">
 <div class="silenceIdentity">
 <label for="silenceWindow">Silence window<select id="silenceWindow"></select></label>
