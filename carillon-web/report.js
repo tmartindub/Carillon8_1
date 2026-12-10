@@ -3,11 +3,16 @@ const SystemReport = (() => {
   const $=id=>document.getElementById(id);
   function build(state,history,administration){
     const {plan,now}=state;
-    const today=BellSchedule.dailyEvents(plan,now);
+    const today=BellSchedule.dailyEvents(plan,now,true);
     const lines=['CARILLON BELLS — DAILY REPORT',plan.name,now.toLocaleString()];
     lines.push('',"── Today's schedule ──");
     if(!today.length)lines.push('No scheduled songs today.');
     for(const event of today){
+      if(event.kind==='silence'){
+        const continuation=[event.continuesBefore?'continues from yesterday':'',event.continuesAfter?'continues tomorrow':''].filter(Boolean).join('; ');
+        lines.push(event.time+' – '+event.endTime+' · Silence: '+event.label+(continuation?' ('+continuation+')':''));
+        continue;
+      }
       const song=event.song,title=song.path==='@starter'?'Starter chime':BellSchedule.title(song.path);
       lines.push(event.time+' | '+title+' | '+song.playlist+' | ×'+(song.repeats||1));
     }

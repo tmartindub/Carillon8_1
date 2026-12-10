@@ -40,7 +40,7 @@ const CarillonEmail=(()=>{
               // Keep the first pending alert for each unresolved problem when upgrading.
               // Already-sent and uncertain outcomes are never changed by this migration.
               const now=Date.now(),active=Array.isArray(state.activeAlerts)?state.activeAlerts:[];
-              const pending=state.jobs.filter(job=>job.kind==='alert'&&job.status==='queued'&&typeof job.text==='string'&&now-job.createdAt<=7*86400000)
+              const pending=state.jobs.filter(job=>job.kind==='alert'&&!job.silenceTransition&&job.status==='queued'&&typeof job.text==='string'&&now-job.createdAt<=7*86400000)
                 .sort((a,b)=>Number((b.leaseUntil||0)>now)-Number((a.leaseUntil||0)>now)||Number(b.attempts>0)-Number(a.attempts>0)||a.createdAt-b.createdAt);
               let suppressed=0;
               for(const job of pending){
@@ -119,10 +119,17 @@ const CarillonEmail=(()=>{
           for(const item of state.jobs){
             if(item.status==='queued'&&item.suppressAfterLease&&(!item.leaseUntil||item.leaseUntil<=now)){item.status='suppressed';state.notice='Duplicate pending alert emails were suppressed.';changed=true;}
             if(item.status==='queued'&&now-item.createdAt>7*86400000){item.status='failed';state.notice='An unsent email expired after seven days. Generate a fresh report.';changed=true;}
+            if(item.status==='queued'&&item.silenceTransition&&item.awaitingSilenceSettings&&!item.endpoint){
+              try{item.to=recipients(mail.email_recipients);item.endpoint=transport.url;delete item.awaitingSilenceSettings;changed=true;}
+              catch(error){
+                const notice='Silence email is waiting for valid Alert recipients. '+error.message;
+                if(state.notice!==notice){state.notice=notice;changed=true;}
+              }
+            }
           }
           const item=state.jobs.find(item=>item.status==='queued'&&item.endpoint===transport.url&&item.nextAttempt<=now&&(!item.leaseUntil||item.leaseUntil<=now));
           if(!item){
-            if(state.jobs.some(item=>item.status==='queued'&&item.endpoint!==transport.url)){
+            if(state.jobs.some(item=>item.status==='queued'&&!item.awaitingSilenceSettings&&item.endpoint&&item.endpoint!==transport.url)){
               const notice='Pending email for a previous gateway is held. New email uses the current gateway.';
               if(state.notice!==notice){state.notice=notice;changed=true;}
             }
@@ -184,6 +191,41 @@ const CarillonEmail=(()=>{
         },true,api.emailRevision());
       }catch(error){message('Alert recovery state could not be saved: '+error.message);}
     }
+    async function silenceTransition({reasons,key,until,at}){
+      if(!api.emailEnabled()||!api.plan())return null;
+      const labels=[...new Set(reasons.map(reason=>String(reason).trim()).filter(Boolean))];
+      const current={reasons:labels.join('; '),key:String(key||''),until:Number(until)||0,at:Number(at)};
+      if(!Number.isFinite(current.at))throw Error('The silence observation time is invalid.');
+      const revision=api.emailRevision(),mail=api.plan().mail||{};
+      const notice=await update(state=>{
+        const previous=state.silenceObservation;
+        if(previous&&previous.reasons===current.reasons&&previous.key===current.key&&previous.until===current.until)return unchanged;
+        let text=null;
+        if(current.reasons){
+          if(!previous||previous.reasons!==current.reasons||previous.key!==current.key&&previous.until<=current.at)
+            text='Silence started: '+current.reasons;
+        }else if(previous?.reasons)text='Silence ended; previous manual mute restored';
+        if(text&&Number(mail.email_enabled)&&mail.email_recipients){
+          let transport,to,configurationError;
+          try{transport=settings(mail);to=recipients(mail.email_recipients);}
+          catch(error){configurationError=error.message;}
+          const now=Date.now();
+          state.jobs=state.jobs.filter(job=>job.status==='queued'||now-job.createdAt<7*86400000);
+          if(state.jobs.filter(job=>job.status==='queued').length>=30)throw Error('The email queue is full. Check delivery before adding more reports.');
+          const body='Westminster Chimes and Carillon Bells\n'+api.plan().name+'\n'+new Date(current.at).toLocaleString()+'\n\n'+text;
+          if(new TextEncoder().encode(body).length>2*1024*1024)throw Error('The silence notice exceeds the email-body limit. Nothing was sent.');
+          state.jobs.push({id:crypto.randomUUID(),kind:'alert',silenceTransition:true,to:configurationError?[]:to,
+            subject:'Westminster Chimes and Carillon Bells - System Alert',text:body,endpoint:configurationError?'':transport.url,
+            createdAt:current.at,status:'queued',attempts:0,nextAttempt:0});
+          if(configurationError)state.jobs[state.jobs.length-1].awaitingSilenceSettings=true;
+          state.notice=configurationError?'Silence notice saved; email settings need attention: '+configurationError:'Silence notice saved for automatic delivery.';
+        }
+        state.silenceObservation=current;
+        return text;
+      },true,revision);
+      if(notice)show().then(flush).catch(error=>message('Silence email delivery needs attention: '+error.message));
+      return notice||null;
+    }
     async function tick(now=new Date()){
       const elapsed=performance.now();
       if(!api.emailEnabled()||document.hidden||!api.plan()||elapsed-lastTick<15000)return;
@@ -205,7 +247,7 @@ const CarillonEmail=(()=>{
       await update(state=>{for(const job of state.jobs)if(['failed','queued'].includes(job.status)&&(!job.leaseUntil||job.leaseUntil<=Date.now())){job.status='queued';job.nextAttempt=0;job.leaseUntil=0;}state.notice='Retry requested. Uncertain messages will not be resent automatically.';});
       await flush();await show();
     }
-    return {test,report,alert,clearAlert,tick,show,retry};
+    return {test,report,alert,clearAlert,silenceTransition,tick,show,retry};
   }
   return {init,settings,recipients};
 })();

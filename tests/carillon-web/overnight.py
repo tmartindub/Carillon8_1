@@ -56,7 +56,7 @@ with sync_playwright() as pw:
  p.evaluate('t=>advanceTo(t+30000,60000)',targets[0]);expect(p.locator('#checkSummary')).to_contain_text('Timer interruptions detected: 1')
  expect(p.locator('#checkResults li').first).to_contain_text('No playback recorded')
  p.click('#stopCheck');p.reload();expect(p.locator('#checkSummary')).to_contain_text('0 of 14');expect(p.locator('#checkSummary')).to_contain_text('Timer interruptions detected: 1')
- p.click('#overnight a');expect(p.locator('#heading')).to_have_text('Original church');expect(p.locator('#today')).to_contain_text('No scheduled bells')
+ p.click('#overnight a');expect(p.locator('#heading')).to_have_text('Original church');expect(p.locator('#today')).to_contain_text('No scheduled songs or silence periods today.')
  print('PASS simulated suspension skips missed bell; stop, reload, and separate church data')
  p.locator('.timeGrid input').first.fill('00:00:00');p.click('#saveSong')
  p.evaluate("advanceTo(new Date(2026,11,5,23,59,59,550).getTime(),86400000)")

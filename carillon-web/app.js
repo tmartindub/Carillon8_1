@@ -5,6 +5,7 @@
   let db, plan, revision=0, media=new Map(), ambiguous=new Set(), activeUrl='';
   let conflictingPaths=new Set();
   let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0;
+  let silencePeriods=[],appliedSilence='',silenceSignature=null,silenceNoticePending=false,silenceRetryAfter=0;
   let previous=Date.now(), previousTick=performance.now(), lastSecond='';
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
   const observations = new Map();
@@ -90,10 +91,11 @@
     store.put(li.textContent,Date.now()+'-'+Math.random());store.delete(IDBKeyRange.upperBound(String(Date.now()-30*86400000)));
   }
   function rebuild(now=new Date(),earliest=now.getTime()){
-    day=S.dateKey(now);events=plan?S.dailyEvents(plan,now):[];
+    const today=plan?S.dailyEvents(plan,now,true):[];
+    day=S.dateKey(now);events=today.filter(event=>event.kind!=='silence');
+    silencePeriods=today.filter(event=>event.kind==='silence');
     cursor=events.findIndex(e=>e.at>=earliest);if(cursor<0)cursor=events.length;
-    $('today').replaceChildren(...events.map(e=>item(e.time+' · '+title(e.song.path)+' · '+e.song.playlist)));
-    if(!events.length) $('today').append(item('No scheduled bells today.'));
+    rebuildViewOnly(now,today);
     lastSecond='';refresh(now);
   }
   function refresh(now){
@@ -249,11 +251,12 @@
     const stamp=generation;busy=true;controls();
     try{
       if(!await claim(event)||stamp!==generation){if(stamp===generation){busy=false;controls();}return;}
-      if(S.silence(plan,new Date())){busy=false;controls();return;}
+      if(S.silence(plan,new Date())){busy=false;controls();history('Skipped scheduled song during silence: '+title(event.song.path));return;}
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
       const key=playKey(event.song);
       await restoreFile(key);
       if(stamp!==generation)return;
+      if(S.silence(plan,new Date())){busy=false;controls();history('Skipped scheduled song during silence: '+title(event.song.path));return;}
       activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
       if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Started '+activeSong);
@@ -358,13 +361,34 @@
       stop('Check ended. Review any missing playback below.');showResults();return;
     }
     if(lastTimerGap&&!discontinuity&&now.getTime()-lastTimerGap>=60000){lastTimerGap=0;operatorApi.email.clearAlert('timer-gap');}
-    refresh(now);operatorApi.email.tick(now);if(!armed)return;
-    if(S.silence(plan,now)){
-      player.muted=true;
-      if(busy&&repeats){noteEvent(activeEvent,{error:'Interrupted by silence window'});activeEvent=null;player.pause();busy=false;repeats=0;status('Silence window active.');}
-      return;
+    refresh(now);
+    const silence=S.silence(plan,now);
+    player.muted=userMuted||!!silence;
+    if(silence!==appliedSilence){
+      status(silence?'Silence started: '+silence:'Silence ended; previous manual mute restored');
+      appliedSilence=silence;
     }
-    player.muted=userMuted;
+    if(silence&&busy&&repeats){
+      noteEvent(activeEvent,{error:'Interrupted by silence window'});generation++;activeEvent=null;
+      player.pause();busy=false;repeats=0;$('playerTitle').textContent='Stopped for silence: '+activeSong;
+      history('Stopped '+activeSong+' during silence: '+silence);controls();
+    }
+    if(!checkMode&&!document.hidden&&!silenceNoticePending&&mono>=silenceRetryAfter){
+      const active=silencePeriods.filter(period=>period.at<=now.getTime()&&now.getTime()<period.endAt);
+      const observation={reasons:silence?[silence]:[],key:JSON.stringify(active.map(period=>period.key).sort()),
+        until:active.reduce((end,period)=>Math.max(end,period.endAt),0),at:now.getTime()};
+      const signature=JSON.stringify([revision,observation.reasons,observation.key,observation.until]);
+      if(signature!==silenceSignature){
+        silenceNoticePending=true;
+        operatorApi.email.silenceTransition(observation).then(notice=>{
+          silenceSignature=signature;if(notice)history(notice);
+        }).catch(error=>{
+          silenceRetryAfter=performance.now()+1000;
+          status('Could not record the silence notice. '+error.message);
+        }).finally(()=>{silenceNoticePending=false;});
+      }
+    }
+    operatorApi.email.tick(now);if(!armed||silence)return;
     if(!busy&&cursor<events.length&&events[cursor].at<=now.getTime()) dispatch(events[cursor++]);
     else annualMaintenance(now);
   }
@@ -461,9 +485,12 @@
     if(panel==='themePanel')applyTheme(plan.theme);
     $('overlay').hidden=false;operatorTools.open(panel);controls();(tab||$('closePanel')).focus();
   }
-  function rebuildViewOnly(){
-    const today=S.dailyEvents(plan,new Date());
-    $('today').replaceChildren(...(today.length?today.map(e=>e.time+' · '+title(e.song.path)):['No scheduled bells today.']).map(item));
+  function rebuildViewOnly(now=new Date(),today=S.dailyEvents(plan,now,true)){
+    $('today').replaceChildren(...(today.length?today.map(event=>{
+      if(event.kind!=='silence')return event.time+' · '+title(event.song.path);
+      const continuation=[event.continuesBefore?'continues from yesterday':'',event.continuesAfter?'continues tomorrow':''].filter(Boolean).join('; ');
+      return event.time+' – '+event.endTime+' · Silence: '+event.label+(continuation?' ('+continuation+')':'');
+    }):['No scheduled songs or silence periods today.']).map(item));
   }
   document.querySelectorAll('[data-panel]').forEach(btn=>btn.onclick=()=>{if(plan)openPanel(btn);});
   $('closePanel').onclick=closePanel;
