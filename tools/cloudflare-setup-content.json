@@ -1,0 +1,245 @@
+{
+  "sections": [
+    {
+      "title": "Setting up the sending service for the first time",
+      "paragraphs": [
+        "Westminster Chimes and Carillon Bells uses a small online sending service, called a gateway, to deliver email from the iPad. Cloudflare runs the gateway, and Gmail sends the messages. Once the service has been prepared, the person using the iPad normally changes only the recipients and morning report time in the app.",
+        "This chapter is for the person installing that service for the first time. Use the gateway package supplied with the app, rather than starting with a blank Cloudflare example. The package already contains the sending code, its security checks, and the information needed to create its small delivery record store.",
+        "If a working gateway has already been provided, do not repeat this installation or create a replacement service. Obtain its existing address and private access key from its owner, then continue with the iPad connection instructions. Creating another gateway would create a separate set of delivery records."
+      ]
+    },
+    {
+      "title": "What the installer needs",
+      "paragraphs": [
+        "Use a computer for the installation commands and keep the iPad available for the final connection check. The installer needs permission to manage the chosen Cloudflare account and to create an app password for the Gmail account that will send the messages. These are separate accounts and do not need to use the same sign-in address.",
+        "Cloudflare offers a Free plan that supports this package's SQLite-backed Durable Object. A Durable Object is the gateway's small private delivery record store; it remembers message identifiers and outcomes so that a lost connection does not automatically produce another copy of an accepted message. A custom website domain is not required, because Cloudflare supplies a workers.dev address. Free-plan usage limits still apply; this guide does not require enabling a paid plan.",
+        "The computer also needs Node.js and pnpm. Node.js runs the installation tools, while pnpm downloads the exact components listed in the supplied package. Wrangler is Cloudflare's publishing tool, and the package installs its tested version locally. Install the current supported LTS release of Node.js and use the pnpm version recommended with the package. If either tool is already installed, check it before installing another copy."
+      ],
+      "steps": [
+        "Save the supplied gateway package in a folder you can find again, then extract the compressed package before opening its files.",
+        "Locate the tools folder inside the extracted package, then open its ipad-email-gateway folder and check that package.json and wrangler.jsonc are present.",
+        "Open a terminal in that folder. A terminal is the computer's command window, where each command below is entered on its own line.",
+        "Run the version commands below, and ask the installer supplying the package for help if Node.js or pnpm is not found."
+      ],
+      "commands": [
+        {
+          "purpose": "Check that the installation tools are available.",
+          "text": "node --version\npnpm --version"
+        },
+        {
+          "purpose": "If Node.js is installed but pnpm is missing, install pnpm using the package manager included with Node.js, then check its version again.",
+          "text": "npm install --global pnpm\npnpm --version"
+        }
+      ]
+    },
+    {
+      "title": "Check the prepared configuration",
+      "paragraphs": [
+        "The file wrangler.jsonc identifies the service and contains its nonsecret settings. Open it in a text editor and review the settings in the table below. The Gmail address must belong to the account whose app password will be entered later; example@example.com is an illustration, not an address to copy into a live installation.",
+        "The approved app website origin is the beginning of the app's website address, consisting of its HTTPS scheme and website name, without the rest of the page address. Use the approved value already prepared with this package. The sending code checks that same value separately, so changing only APP_ORIGIN cannot authorize another website. If the intended app website is different, obtain a correctly prepared package from the maintainer before continuing.",
+        "Keep the supplied delivery-store binding and migration unchanged. The binding connects the gateway to its record store, while the migration tells Cloudflare to create the SQLite-backed class on its first deployment. This package uses binding MAILBOX, class EmailMailbox, and migration tag v1 with new_sqlite_classes containing EmailMailbox. There is no separate database to create or upload by hand."
+      ],
+      "table": {
+        "headers": [
+          "Setting",
+          "Value or action"
+        ],
+        "rows": [
+          [
+            "APP_ORIGIN",
+            "Keep the approved app website origin supplied in the package; the code must enforce the same origin."
+          ],
+          [
+            "RECIPIENT_POLICY",
+            "operator-managed, so normal recipients can be changed in the app without separate approval."
+          ],
+          [
+            "SMTP_HOST",
+            "smtp.gmail.com"
+          ],
+          [
+            "SMTP_PORT",
+            "465, using an encrypted connection from the start."
+          ],
+          [
+            "SMTP_USER",
+            "The complete Gmail sending account address. The fictional example@example.com must be replaced with the correct account."
+          ],
+          [
+            "SENDER_NAME",
+            "The approved sender display name supplied for the installation."
+          ],
+          [
+            "workers_dev",
+            "true, so Cloudflare can provide the service's HTTPS address."
+          ],
+          [
+            "MAILBOX and EmailMailbox",
+            "Keep the supplied Durable Object binding, class name, and SQLite migration together."
+          ]
+        ]
+      }
+    },
+    {
+      "title": "Prepare the two private values",
+      "paragraphs": [
+        "The gateway needs two private values, and each has a different purpose. SMTP_PASSWORD is the app password that allows the gateway to use the chosen Gmail sender. GATEWAY_KEY is a separate private access key that allows this iPad installation to request messages from the gateway. The iPad needs the access key; it does not need the Gmail app password.",
+        "Do not type either private value into wrangler.jsonc, a command example, an ordinary document, or a website address. Keep the installation's private record in a password manager or another approved secure location. The instructions below use hidden prompts when values are sent to Cloudflare."
+      ],
+      "steps": [
+        "Sign in to the Google account chosen to send the messages, then open its account security settings and check that 2-Step Verification is enabled.",
+        "Open App passwords for that account, give the new entry a clear name such as Westminster Chimes and Carillon Bells gateway, and create its password.",
+        "Save the displayed app password privately before leaving the page, because the same password is not normally shown again after that page closes.",
+        "Return to the terminal, run the access-key generation command below once, and save its output as the installation's separate gateway access key."
+      ],
+      "commands": [
+        {
+          "purpose": "Generate a random access key from 32 random bytes. The result is longer than the gateway's required minimum of 32 characters.",
+          "text": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('base64url'))\""
+        }
+      ],
+      "notes": [
+        "Google may not offer App passwords for some managed accounts, accounts with Advanced Protection, or accounts using only security keys for 2-Step Verification. If the option is unavailable, ask the account owner or administrator to confirm whether this sending method is allowed; do not substitute the ordinary Google sign-in password.",
+        "The generated access key is displayed in the terminal so the installer can save it. Keep that window private and do not include its output in a screenshot. The gateway removes Google's grouping spaces from an app password before using it.",
+        "Keep the supplied port 465 setting. This package deliberately requires encryption from the beginning of the connection; do not change it to another port while following these instructions."
+      ]
+    },
+    {
+      "title": "Install and check the supplied package",
+      "paragraphs": [
+        "The next commands prepare the gateway locally before anything is published. Enter them in the ipad-email-gateway folder and wait for each command to finish successfully before moving on. Installing the recorded versions keeps the components consistent with the supplied package.",
+        "The test command uses a simulated sender and does not send real email. The check command prepares a deployment without publishing it. Passing these checks confirms that the package can be built and that its local checks pass; it does not confirm a working Gmail password."
+      ],
+      "steps": [
+        "Run the frozen installation command, allowing it to download and install the package's required components.",
+        "Run the package's test command and wait for all tests to pass, then run the deployment check without closing the terminal.",
+        "Stop and keep the complete error message if either check fails. Do not remove the lock file or upgrade Wrangler to bypass a failure."
+      ],
+      "commands": [
+        {
+          "purpose": "Install the recorded components.",
+          "text": "pnpm install --frozen-lockfile"
+        },
+        {
+          "purpose": "Run the simulated email tests.",
+          "text": "pnpm test"
+        },
+        {
+          "purpose": "Check deployment packaging without publishing.",
+          "text": "pnpm check"
+        }
+      ]
+    },
+    {
+      "title": "Authorize the correct Cloudflare account",
+      "paragraphs": [
+        "Cloudflare authorization lets Wrangler publish the gateway into the chosen account. This management sign-in is separate from normal email operation: the running gateway uses its stored secrets, so an expired installer sign-in does not itself require the iPad to reconnect or stop sending.",
+        "If this is a new Cloudflare account, complete its normal account setup and verification first. Select its Workers Free plan for this installation and avoid optional paid upgrades. If the account belongs to an organization, the installer needs permission to manage its Workers."
+      ],
+      "steps": [
+        "Run the login command below, then follow the Cloudflare authorization page in the browser and sign in with the account that should own the gateway.",
+        "Review the authorization request and allow the installation tool to use the stated account permissions, then return to the terminal for its success message.",
+        "Run the account-check command and compare the listed account with the intended owner before publishing anything into that account.",
+        "If several accounts are listed or the intended account is missing, stop and ask the maintainer to select the correct account in the prepared configuration."
+      ],
+      "commands": [
+        {
+          "purpose": "Authorize the installer using the required management scopes. Wrangler includes its normal offline authorization automatically.",
+          "text": "pnpm exec wrangler login --scopes user:read account:read workers_scripts:write"
+        },
+        {
+          "purpose": "Check which Cloudflare account is available to this signed-in installer.",
+          "text": "pnpm exec wrangler whoami"
+        }
+      ],
+      "notes": [
+        "If the browser does not open automatically, use the authorization link printed by Wrangler while leaving the command running. Complete the browser approval and allow its return to the temporary local sign-in page.",
+        "For a later management sign-in problem, use the normal Wrangler login flow again. Do not manually exchange a refresh token or discard a newly issued replacement token. The standard tool saves renewed credentials itself."
+      ]
+    },
+    {
+      "title": "Create the gateway and store its secrets",
+      "paragraphs": [
+        "The first deployment creates the Worker, which is Cloudflare's name for the running gateway, and creates its SQLite-backed delivery store. Create the Worker before storing its secrets so that the secret commands have an existing service to update. Until both required secrets are present, this package rejects sending requests as unconfigured.",
+        "Before the first deployment, open Workers & Pages in the intended Cloudflare account and check whether the package service name already exists. A deployment can replace the running code of an existing same-name Worker without a name-in-use warning. If a service already exists, confirm with its owner that this is the intended installation before continuing. Keep the supplied service name, delivery-store class and migration unchanged."
+      ],
+      "steps": [
+        "Run the first deployment command and read any setup prompt carefully, accepting creation of the intended Worker and its SQLite-backed Durable Object only.",
+        "If Cloudflare asks for a workers.dev subdomain, choose an appropriate available name for this account and record the resulting gateway address printed after deployment.",
+        "Run the SMTP_PASSWORD secret command and paste the Gmail app password into its private prompt, rather than adding the password to the command itself.",
+        "Run the GATEWAY_KEY secret command and paste the separately generated access key into its private prompt, keeping the same key for the later iPad setup.",
+        "Run the final deployment command to confirm the prepared package remains published, then keep its base HTTPS address with the private installation record."
+      ],
+      "commands": [
+        {
+          "purpose": "Create the Worker and its delivery store on the first deployment.",
+          "text": "pnpm deploy"
+        },
+        {
+          "purpose": "Store the Gmail app password through a private prompt.",
+          "text": "pnpm exec wrangler secret put SMTP_PASSWORD"
+        },
+        {
+          "purpose": "Store the installation's private access key through a private prompt.",
+          "text": "pnpm exec wrangler secret put GATEWAY_KEY"
+        },
+        {
+          "purpose": "Confirm the complete supplied package is deployed.",
+          "text": "pnpm deploy"
+        }
+      ],
+      "notes": [
+        "For the optional dashboard route, open Compute, choose Workers & Pages, select the intended service, and open Settings. Under Runtime variables and secrets, choose Add variable to open the Add environment variable dialog. Enter the exact secret name in Key and its private value in Value, select the Secret checkbox, leave Production selected, and choose Add variable and deploy. Repeat for the second secret, making sure Secret is selected each time.",
+        "The dashboard cannot show an existing secret's value after it is stored. Use the private installation record when connecting the iPad or replacing a secret, rather than expecting to recover it from Cloudflare.",
+        "The normal recipient policy is operator-managed. Do not create an ALLOWED_RECIPIENTS secret or maintain a second address list for this policy; the operator saves recipient changes in the iPad app."
+      ]
+    },
+    {
+      "title": "Check configuration without sending a message",
+      "paragraphs": [
+        "The gateway has a private health address that checks whether its required settings are present. A ready result does not sign in to Gmail or send a message, so it cannot prove that the Gmail app password works. Opening the health address in an ordinary browser tab is not sufficient because the request must also carry the private access key.",
+        "The installer can use the following PowerShell check on the computer. Paste the complete block as shown, then answer its two prompts. The gateway address is the base HTTPS address printed by deployment, without /send or /health. The key prompt hides the value while it is entered, and the block removes its temporary plaintext copy when finished."
+      ],
+      "commands": [
+        {
+          "purpose": "Check the gateway's saved configuration without sending email.",
+          "text": "$gatewayAddress = Read-Host 'Paste the gateway base HTTPS address'\n$privateKey = Read-Host 'Paste the gateway access key' -AsSecureString\n$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($privateKey)\ntry {\n  $plainKey = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)\n  $healthAddress = $gatewayAddress.TrimEnd('/') + '/health'\n  $healthHeaders = @{ Authorization = 'Bearer ' + $plainKey }\n  Invoke-RestMethod -Uri $healthAddress -Headers $healthHeaders\n} finally {\n  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)\n  Remove-Variable plainKey, privateKey, healthHeaders -ErrorAction SilentlyContinue\n}"
+        }
+      ],
+      "notes": [
+        "A status value of ready means the required configuration is present. An HTTP 401 result points to an access-key mismatch, while HTTP 503 means a required setting is absent or not accepted by this package. Neither result is a reason to weaken the gateway's checks.",
+        "If the health check cannot complete, preserve the nonsecret error message and ask the maintainer to review it before attempting a real test message."
+      ]
+    },
+    {
+      "title": "Connect the iPad and confirm one real test",
+      "paragraphs": [
+        "The iPad connection is entered once in the app's Installer settings. It uses the gateway address and access key prepared above; the Gmail app password stays in Cloudflare. The saved connection is shared by the app's databases in the same browser installation, so creating or opening another song database does not normally require entering it again.",
+        "Alert recipients receive system alerts, including Silence-start and Silence-end notices. Morning report recipients receive the scheduled report. Enter complete addresses and separate several addresses with commas or semicolons. A fictional address such as example@example.com illustrates the format only; use an address the installer is authorized to contact for the final test."
+      ],
+      "steps": [
+        "Open Email / reports in Westminster Chimes and Carillon Bells, expand Installer settings, and enter the gateway's base HTTPS address and private access key.",
+        "Check the Alert recipients and Morning report recipients fields, choose the intended morning time, enable email, and select Save to keep the settings.",
+        "Choose Send test message and read its confirmation carefully before approving it, because this step sends a real message to the displayed recipient or recipients.",
+        "Wait for that test entry to show Accepted by Gmail in the recent delivery list, then check the receiving mailbox and its junk folder for the message.",
+        "Keep the app visible and online when automatic reports and alerts are expected, and retain the private installation record with the service owner for future maintenance."
+      ],
+      "notes": [
+        "A test message uses the optional advanced Test recipient first, otherwise Alert recipients, otherwise Morning report recipients. The confirmation shows the chosen destination before the operator approves sending.",
+        "Accepted by Gmail confirms that Gmail accepted the message for delivery; it does not prove that a recipient opened it or that final delivery succeeded. The recent list distinguishes the message type and its creation time, including separate Silence-start and Silence-end labels.",
+        "Morning delivery uses the iPad's local time. A blank morning time disables automatic morning reports. If the app is visible but offline when a report is due, it can prepare and save the report for delivery after the connection returns. An already saved message keeps its original content and creation time when retried.",
+        "If the app was suspended at the scheduled time, reopening it later on the same date allows it to prepare that day's report if one has not already been recorded. It does not automatically create missing reports for earlier dates. Cloudflare cannot read the iPad's current schedule or logs while the app is suspended, and messages still waiting after seven days expire rather than being sent automatically."
+      ]
+    },
+    {
+      "title": "If a setup check fails",
+      "paragraphs": [
+        "Start with the message's own entry in the recent delivery list rather than sending another test immediately. Pending or offline means the message is still saved on the iPad. Waiting to retry means the app will try the same saved message again under its existing retry rules. Uncertain means acceptance could not be confirmed; check the sender's Sent Mail before deciding whether another copy is needed.",
+        "If the gateway reports HTTP 401, compare the iPad's saved access key with the installation record and the GATEWAY_KEY secret. If it reports HTTP 403, verify that the app is open at the approved website and that the supplied package matches that website. If it reports HTTP 503, check both secrets and the prepared settings, remembering that a ready health check still does not prove the Gmail password is valid.",
+        "HTTP 429 means a sending limit has been reached. This gateway permits ten sending attempts per minute and one hundred per UTC day, in addition to Gmail's own limits. Allow the existing saved message to wait rather than repeatedly creating new messages. The normal message limit is twenty recipients, and reports are sent as formatted email text with a plain-text alternative, without an attachment.",
+        "If Google has revoked the app password, create a replacement for the same sending account and update only SMTP_PASSWORD. Google revokes app passwords when the account password changes. Updating that secret does not require changing the iPad's gateway key. If the gateway key itself must be replaced, update GATEWAY_KEY in Cloudflare and the iPad's saved key together so that they continue to match.",
+        "If Cloudflare management sign-in expires during later maintenance, authorize Wrangler again using the normal login procedure. This is separate from routine sending and should not be presented to the operator as a daily renewal task. When asking for assistance, provide the nonsecret error text, message label, and creation time; never include either private value or a screenshot showing one."
+      ]
+    }
+  ]
+}

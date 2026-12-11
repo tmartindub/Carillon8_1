@@ -1,0 +1,70 @@
+Westminster Chimes and Carillon Bells
+Cloudflare setup guide authoring
+
+These instructions rebuild the guide; they do not configure or deploy the app.
+Use them only when a guide revision has been authorized and its pre-change backup
+has been made. Rebuilding replaces the editable guide and its companion PDF.
+Do not rebuild merely to read the delivered guide.
+
+Authoring inputs
+
+The prose is in tools/cloudflare-setup-content.json. Additional explanatory
+chapters, captions, formatting and the editable contents field are in
+tools/build_cloudflare_setup_guide.py. Figures are in
+docs/guides/cloudflare-setup-images, with descriptions in that folder's
+manifest.json. Keep those files together when moving the authoring package.
+
+Build the editable document
+
+Use the configured Python 3.13 executable with python-docx available. From the
+project root, pass these arguments to that executable:
+
+tools/build_cloudflare_setup_guide.py tools/cloudflare-setup-content.json
+
+The builder creates:
+docs/guides/Westminster-Chimes-and-Carillon-Bells-iPad-Cloudflare-Setup-Guide.docx
+
+Refresh and export with LibreOffice
+
+Use LibreOffice Writer, not Microsoft Word. Open the rebuilt DOCX and update
+its contents page. If no editable contents index was imported, place the cursor
+under the Table of contents heading and insert a Table of Contents based on
+outline headings, using level 1 and no additional index title. Remove an empty
+placeholder paragraph only if necessary to avoid an extra blank line.
+
+Update fields and the contents index, allow Writer to lay out the document, then
+update them again so the page numbers reflect the expanded contents page. Save
+the editable copy as DOCX and export its PDF to:
+docs/pdf/Westminster-Chimes-and-Carillon-Bells-iPad-Cloudflare-Setup-Guide.pdf
+
+Optional isolated macro export
+
+tools/export_cloudflare_setup_guide.bas contains the corresponding LibreOffice
+Basic procedure. It refreshes existing indexes, inserts a native contents index
+if one is missing, saves DOCX and exports PDF. It has no personal filesystem
+paths or credentials and does not terminate LibreOffice.
+
+For an explicitly authorized automated rebuild, use a private, isolated
+LibreOffice authoring profile rather than changing the normal desktop profile's
+macro security. Before launching that profile, set GUIDE_PROJECT_ROOT in its
+environment to the absolute local project folder containing docs and tools.
+Load the .bas text into a Basic module in that isolated profile and run Main.
+The environment setting must exist before LibreOffice starts; an already running
+instance may not inherit a later setting. Close any other copy of the guide
+before running the macro. Leave unrelated applications and documents open.
+
+The macro displays a result dialog. Close that dialog and the isolated authoring
+instance when finished. The macro source is provided for review and reuse; the
+presence of this file does not grant permission to execute it or overwrite a
+guide without an approved revision.
+
+Verify before delivery
+
+Render the final PDF and inspect every page, including tables, images, captions,
+commands and the contents page. Confirm that contents entries match the actual
+pages and that the DOCX still contains an editable contents index. Review the
+saved document and PDF metadata, hyperlinks and screenshots for personal account
+details or private values. Demonstration addresses and masked sample values
+must not be mistaken for live installation details. Preserve the final DOCX,
+PDF and required validation evidence; remove disposable authoring outputs after
+the approved work is finished.

@@ -1,0 +1,68 @@
+{
+  "screenshots": [
+    {
+      "file": "01-email-normal.png",
+      "title": "Everyday email settings",
+      "caption": "Actual app with fictional example recipients. The connection is already configured; routine use needs Enable email, recipients, morning time and Save.",
+      "width": 993,
+      "height": 711,
+      "bytes": 63983
+    },
+    {
+      "file": "02-email-more-options.png",
+      "title": "More email options",
+      "caption": "Actual app showing the optional separate test recipient and morning-report test. Example screen; no email was sent.",
+      "width": 920,
+      "height": 185,
+      "bytes": 14269
+    },
+    {
+      "file": "03-installer-settings.png",
+      "title": "One-time installer settings",
+      "caption": "Actual app with a fictional gateway address, a masked nonfunctional sample key and fictional sender. Replace the example address with your deployed gateway URL; imported SMTP fields are references only.",
+      "width": 920,
+      "height": 473,
+      "bytes": 60427
+    },
+    {
+      "file": "04-recent-delivery.png",
+      "title": "Reading delivery results",
+      "caption": "Actual app displaying synthetic example records: silence start, silence end and a morning report accepted, plus a test pending while offline. These are demonstration records, not evidence of real delivery.",
+      "width": 919,
+      "height": 296,
+      "bytes": 22247
+    },
+    {
+      "file": "05-email-flow.png",
+      "title": "How automatic email travels",
+      "caption": "Illustration of the real app-to-gateway-to-Gmail delivery path. The iPad must execute in the foreground to send.",
+      "width": 1500,
+      "height": 650,
+      "bytes": 86268
+    },
+    {
+      "file": "06-credential-locations.png",
+      "title": "Keep the two credentials separate",
+      "caption": "Illustration: GATEWAY_KEY belongs in the gateway and the app; SMTP_PASSWORD belongs only in the gateway. No live credentials shown.",
+      "width": 1500,
+      "height": 650,
+      "bytes": 87670
+    },
+    {
+      "file": "cloudflare-home.jpg",
+      "title": "Finding the email Worker",
+      "caption": "Actual Cloudflare account dashboard captured read-only. The existing email Worker appears under Workers. Account identifiers and personal information are outside the crop.",
+      "width": 1250,
+      "height": 420,
+      "bytes": 34070
+    },
+    {
+      "file": "cloudflare-add-secret.jpg",
+      "title": "Adding a gateway secret",
+      "caption": "Actual Cloudflare blank Add environment variable form with Secret selected. Placeholder fields contain no credentials. The form was cancelled without saving or deploying.",
+      "width": 605,
+      "height": 342,
+      "bytes": 20098
+    }
+  ]
+}
