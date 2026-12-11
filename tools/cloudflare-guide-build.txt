@@ -8,11 +8,12 @@ Do not rebuild merely to read the delivered guide.
 
 Authoring inputs
 
-The prose is in tools/cloudflare-setup-content.json. Additional explanatory
-chapters, captions, formatting and the editable contents field are in
-tools/build_cloudflare_setup_guide.py. Figures are in
-docs/guides/cloudflare-setup-images, with descriptions in that folder's
-manifest.json. Keep those files together when moving the authoring package.
+All chapters, captions and procedures are in tools/cloudflare-setup-content.json.
+Formatting and the editable contents field are created by
+tools/build_cloudflare_setup_guide.py. Current email-page screenshots and
+illustrations are in docs/guides/cloudflare-setup-images/email-pages, with
+descriptions in its manifest.json. Two Cloudflare screenshots are retained
+in the parent image folder. Keep those files together when moving the authoring package.
 
 Build the editable document
 

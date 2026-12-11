@@ -1,0 +1,101 @@
+{
+  "captureMethod": "Actual current application rendered in isolated Chrome with in-memory asset routing, synthetic IndexedDB records and an intercepted sender-settings response. No real email, credentials, accounts or production database were accessed.",
+  "screenshots": [
+    {
+      "file": "01-open-email-reports.png",
+      "title": "Where to open Email / reports",
+      "caption": "Actual app main screen with fictional song and organization data. Open Email / reports from the left navigation. The schedule is paused in this example.",
+      "width": 1024,
+      "height": 768,
+      "bytes": 92352
+    },
+    {
+      "file": "02-email-home.png",
+      "title": "The four email settings pages",
+      "caption": "Actual Email / reports screen with sample settings: Enable email and morning time are above the four buttons. Email connected opens this iPad’s saved service connection.",
+      "width": 919,
+      "height": 598,
+      "bytes": 45643
+    },
+    {
+      "file": "09-recent-delivery.png",
+      "title": "Recent delivery results",
+      "caption": "Actual app list populated with synthetic example records: silence start, silence end and morning report accepted by the mail server, plus an offline pending test. These are demonstration records, not real deliveries.",
+      "width": 882,
+      "height": 192,
+      "bytes": 24818
+    },
+    {
+      "file": "03-set-up-email.png",
+      "title": "Connect this iPad to the existing service",
+      "caption": "Actual Set up email page with a fictional service address and masked nonfunctional example access key. The access key is distinct from the sending account password.",
+      "width": 670,
+      "height": 435,
+      "bytes": 38240
+    },
+    {
+      "file": "04-change-recipients.png",
+      "title": "Keep existing recipients when adding someone",
+      "caption": "Actual Change recipients page with fictional people and addresses. The current alert list has Smith, John; the replacement retains him and adds Green, Joe. Both complete lists remain visible.",
+      "width": 920,
+      "height": 691,
+      "bytes": 75842
+    },
+    {
+      "file": "05-review-test-email.png",
+      "title": "Review the message and complete destination list",
+      "caption": "Actual Send test email page with Morning report selected and the complete fictional morning-report recipients shown. No test was approved or sent.",
+      "width": 920,
+      "height": 635,
+      "bytes": 57736
+    },
+    {
+      "file": "06-owner-authorization.png",
+      "title": "Read the sending account with owner authorization",
+      "caption": "Actual owner authorization card with a masked nonfunctional sample owner management key. The owner key is used for this session and is different from the iPad connection key.",
+      "width": 920,
+      "height": 338,
+      "bytes": 23981
+    },
+    {
+      "file": "07-gmail-sending-account.png",
+      "title": "Current Gmail sending account",
+      "caption": "Actual sender form populated by an intercepted example service response. The saved password is not returned. The public Gmail server, port 465 and TLS details are shown with a fictional sender.",
+      "width": 920,
+      "height": 627,
+      "bytes": 65700
+    },
+    {
+      "file": "08-other-smtp-provider.png",
+      "title": "Other SMTP provider on port 465",
+      "caption": "Actual Other SMTP provider form with fictional settings and a masked nonfunctional replacement credential. The provider must support immediate TLS on port 465 with PLAIN or LOGIN authentication.",
+      "width": 920,
+      "height": 627,
+      "bytes": 67233
+    },
+    {
+      "file": "10-email-delivery-flow.png",
+      "editableSource": "10-email-delivery-flow.svg",
+      "title": "The complete automatic delivery path",
+      "caption": "Code-native illustration of the current provider-neutral path: iPad app, Cloudflare sending service, chosen email provider, then recipients. Reports remain email text. No live account or credential values.",
+      "kind": "illustration",
+      "width": 1200,
+      "height": 1000,
+      "bytes": 139936
+    },
+    {
+      "file": "11-four-private-values.png",
+      "editableSource": "11-four-private-values.svg",
+      "title": "Keep the four private values separate",
+      "caption": "Code-native illustration distinguishes the saved iPad connection key, session-only owner authorization, service-stored provider password and service-only encryption/storage key. A replacement provider password may be entered briefly in the owner form; the saved password is never returned.",
+      "kind": "illustration",
+      "width": 1200,
+      "height": 1000,
+      "bytes": 140562
+    }
+  ],
+  "senderSaveConfirmation": {
+    "text": "Save the sending account example-smtp-account for every iPad using this email service? Finish pending messages on the other iPads first. No test email will be sent automatically.",
+    "captureNote": "Exact text captured from the real native confirmation dialog; it was dismissed. No PATCH or email was sent. Quote as guide prose rather than presenting an invented dialog screenshot."
+  }
+}

@@ -1,244 +1,638 @@
 {
+  "changed": "December 11, 2026",
   "sections": [
     {
-      "title": "Setting up the sending service for the first time",
+      "title": "Finding the email settings",
       "paragraphs": [
-        "Westminster Chimes and Carillon Bells uses a small online sending service, called a gateway, to deliver email from the iPad. Cloudflare runs the gateway, and Gmail sends the messages. Once the service has been prepared, the person using the iPad normally changes only the recipients and morning report time in the app.",
-        "This chapter is for the person installing that service for the first time. Use the gateway package supplied with the app, rather than starting with a blank Cloudflare example. The package already contains the sending code, its security checks, and the information needed to create its small delivery record store.",
-        "If a working gateway has already been provided, do not repeat this installation or create a replacement service. Obtain its existing address and private access key from its owner, then continue with the iPad connection instructions. Creating another gateway would create a separate set of delivery records."
-      ]
-    },
-    {
-      "title": "What the installer needs",
-      "paragraphs": [
-        "Use a computer for the installation commands and keep the iPad available for the final connection check. The installer needs permission to manage the chosen Cloudflare account and to create an app password for the Gmail account that will send the messages. These are separate accounts and do not need to use the same sign-in address.",
-        "Cloudflare offers a Free plan that supports this package's SQLite-backed Durable Object. A Durable Object is the gateway's small private delivery record store; it remembers message identifiers and outcomes so that a lost connection does not automatically produce another copy of an accepted message. A custom website domain is not required, because Cloudflare supplies a workers.dev address. Free-plan usage limits still apply; this guide does not require enabling a paid plan.",
-        "The computer also needs Node.js and pnpm. Node.js runs the installation tools, while pnpm downloads the exact components listed in the supplied package. Wrangler is Cloudflare's publishing tool, and the package installs its tested version locally. Install the current supported LTS release of Node.js and use the pnpm version recommended with the package. If either tool is already installed, check it before installing another copy."
+        "Westminster Chimes and Carillon Bells can send system notices and a daily report through an internet sending service. The iPad prepares each message, while the service signs in to the sending account and sends it. You do not need to open the iPad Mail app to approve each automatic message.",
+        "The email controls are on the Email / reports tab in Administration. You can open this tab directly from the app's side menu. You may view the pages while the song schedule is running, but you must stop the schedule and any current playback before saving changes.",
+        "Before stopping a working song schedule, choose a suitable time to make your changes. Turning off Schedule enabled stops scheduled playback until you turn it on again. The Stop button in the player stops current playback; it does not turn off Schedule enabled."
       ],
       "steps": [
-        "Save the supplied gateway package in a folder you can find again, then extract the compressed package before opening its files.",
-        "Locate the tools folder inside the extracted package, then open its ipad-email-gateway folder and check that package.json and wrangler.jsonc are present.",
-        "Open a terminal in that folder. A terminal is the computer's command window, where each command below is entered on its own line.",
-        "Run the version commands below, and ask the installer supplying the package for help if Node.js or pnpm is not found."
+        "On the main screen, find Schedule enabled near the top and clear its checkbox if it is selected.",
+        "If a song is playing or paused in the player, tap Stop in the player controls below the song list.",
+        "Tap Email / reports in the app's side menu to open Administration with the Email / reports tab selected.",
+        "If Administration is already open on another tab, tap its Email / reports tab instead."
       ],
-      "commands": [
+      "notes": [
+        "If a message asks you to save or cancel earlier edits, finish those edits before starting a different task. Scrolling within Administration reveals controls that do not fit on the screen at once.",
+        "When you enable the song schedule again, the app sounds a short confirmation chime."
+      ],
+      "key": "find_tab",
+      "figures": [
         {
-          "purpose": "Check that the installation tools are available.",
-          "text": "node --version\npnpm --version"
-        },
-        {
-          "purpose": "If Node.js is installed but pnpm is missing, install pnpm using the package manager included with Node.js, then check its version again.",
-          "text": "npm install --global pnpm\npnpm --version"
+          "file": "email-pages/01-open-email-reports.png",
+          "caption": "Actual app main screen with fictional song and organization data. Open Email / reports from the left navigation. The schedule is paused in this example."
         }
       ]
     },
     {
-      "title": "Check the prepared configuration",
+      "title": "Choosing the right email task",
       "paragraphs": [
-        "The file wrangler.jsonc identifies the service and contains its nonsecret settings. Open it in a text editor and review the settings in the table below. The Gmail address must belong to the account whose app password will be entered later; example@example.com is an illustration, not an address to copy into a live installation.",
-        "The approved app website origin is the beginning of the app's website address, consisting of its HTTPS scheme and website name, without the rest of the page address. Use the approved value already prepared with this package. The sending code checks that same value separately, so changing only APP_ORIGIN cannot authorize another website. If the intended app website is different, obtain a correctly prepared package from the maintainer before continuing.",
-        "Keep the supplied delivery-store binding and migration unchanged. The binding connects the gateway to its record store, while the migration tells Cloudflare to create the SQLite-backed class on its first deployment. This package uses binding MAILBOX, class EmailMailbox, and migration tag v1 with new_sqlite_classes containing EmailMailbox. There is no separate database to create or upload by hand."
+        "The first Email / reports page contains automatic email settings, four task buttons, recent delivery information, and a Daily report section. Choose the task button that matches what you want to change. Returning to this page does not require you to close Administration.",
+        "The connection belongs to this browser installation on the iPad and can be reused by its saved song databases. A database is the app's saved set of organization details, songs, play times, and settings. Each database keeps its own recipients, Enable email choice, and morning report time.",
+        "The sending account belongs to the shared internet service. Changing it affects every iPad that uses that service, so it is a separate task requiring the service owner's authorization."
       ],
       "table": {
         "headers": [
-          "Setting",
-          "Value or action"
+          "Button or section",
+          "When to use it"
         ],
         "rows": [
           [
-            "APP_ORIGIN",
-            "Keep the approved app website origin supplied in the package; the code must enforce the same origin."
+            "Set up email / Email connected",
+            "Connect this iPad to an existing service, or review its saved connection."
           ],
           [
-            "RECIPIENT_POLICY",
-            "operator-managed, so normal recipients can be changed in the app without separate approval."
+            "Change recipients",
+            "Replace the people who receive alerts or morning reports for the open database."
           ],
           [
-            "SMTP_HOST",
-            "smtp.gmail.com"
+            "Change sending account",
+            "Read or change the account used by the shared service to send messages."
           ],
           [
-            "SMTP_PORT",
-            "465, using an encrypted connection from the start."
+            "Send test email",
+            "Choose a test message and destination, then confirm a real send."
           ],
           [
-            "SMTP_USER",
-            "The complete Gmail sending account address. The fictional example@example.com must be replaced with the correct account."
+            "Recent email delivery",
+            "Check whether recent messages are pending, accepted, failed, or uncertain."
           ],
           [
-            "SENDER_NAME",
-            "The approved sender display name supplied for the installation."
+            "Daily report",
+            "Preview, save, or manually email today's report."
+          ]
+        ]
+      },
+      "notes": [
+        "The Set up email button changes to Email connected when a valid connection has been saved. This label describes the saved settings; it does not prove that a test reached an inbox."
+      ],
+      "key": "overview",
+      "figures": [
+        {
+          "file": "email-pages/02-email-home.png",
+          "caption": "Actual Email / reports screen with sample settings: Enable email and morning time are above the four buttons. Email connected opens this iPad’s saved service connection."
+        }
+      ]
+    },
+    {
+      "title": "Getting the connection information",
+      "paragraphs": [
+        "For an existing sending service, ask its owner for the service address and the gateway access key intended for the iPad. The service address tells the app where to send messages. The gateway access key is the private value that allows this iPad to use that service. These are different from the sending account's password.",
+        "The owner management key has a different purpose: it permits changes to the sending account. It may be supplied in a private text file whose name ends in Owner-Access.txt. If you have that file, open it in the location where the owner supplied it and find the owner management key or service owner code. Copy only the value requested by the form. If you cannot find the file or identify the right value, ask the service owner rather than trying another password.",
+        "You do not need the owner management key just to change recipients or use an already connected iPad. Keep all private keys out of messages and screenshots. If the sending service has not yet been created, the owner should follow the installer appendix at the back of this guide before connecting the iPad."
+      ],
+      "steps": [
+        "On Email / reports, tap Set up email, or Email connected if that is the button currently displayed.",
+        "For a service that does not yet exist, find Creating a service for the first time and tap Open the Cloudflare Email Setup Guide.",
+        "After the owner has prepared the service, return to Set up email with the supplied service address and gateway access key."
+      ],
+      "notes": [
+        "Cloudflare is the service that hosts the sending connection. Connecting to an existing service does not require creating another Cloudflare account on the iPad."
+      ],
+      "key": "credentials",
+      "table": {
+        "headers": [
+          "Information requested",
+          "Where it comes from"
+        ],
+        "rows": [
+          [
+            "Sending gateway URL and Gateway access key",
+            "The private iPad setup record supplied by the service owner. The address locates the service, while the key authorizes this iPad to use it."
           ],
           [
-            "workers_dev",
-            "true, so Cloudflare can provide the service's HTTPS address."
+            "Owner management key",
+            "The separate private record whose name ends in Owner-Access.txt. It authorizes sending-account changes and is not needed for recipient changes."
           ],
           [
-            "MAILBOX and EmailMailbox",
-            "Keep the supplied Durable Object binding, class name, and SQLite migration together."
+            "App password or provider credential",
+            "The chosen sending provider. Gmail supplies a 16-character app password; it is not the longer gateway or owner key."
           ]
         ]
       }
     },
     {
-      "title": "Prepare the two private values",
+      "title": "Connecting this iPad to an existing service",
       "paragraphs": [
-        "The gateway needs two private values, and each has a different purpose. SMTP_PASSWORD is the app password that allows the gateway to use the chosen Gmail sender. GATEWAY_KEY is a separate private access key that allows this iPad installation to request messages from the gateway. The iPad needs the access key; it does not need the Gmail app password.",
-        "Do not type either private value into wrangler.jsonc, a command example, an ordinary document, or a website address. Keep the installation's private record in a password manager or another approved secure location. The instructions below use hidden prompts when values are sent to Cloudflare."
+        "The Set up email page connects the app to a service that already exists. A prefilled service address is a starting value, not confirmation that it is the right service for your organization. Use the exact address and private key supplied by its owner.",
+        "Saving this connection makes it available to the song databases in this browser installation. It does not replace their recipient lists or morning report choices, and it does not change the service's sending account."
       ],
       "steps": [
-        "Sign in to the Google account chosen to send the messages, then open its account security settings and check that 2-Step Verification is enabled.",
-        "Open App passwords for that account, give the new entry a clear name such as Westminster Chimes and Carillon Bells gateway, and create its password.",
-        "Save the displayed app password privately before leaving the page, because the same password is not normally shown again after that page closes.",
-        "Return to the terminal, run the access-key generation command below once, and save its output as the installation's separate gateway access key."
+        "Open Email / reports and tap Set up email, or Email connected if a connection is already saved.",
+        "In Sending gateway URL, enter or paste the complete service address supplied by its owner.",
+        "In Gateway access key, paste the private connection key supplied for this installation, rather than the sending account's app password.",
+        "Tap Save connection and read the result. A successful save returns you to the first Email / reports page; correct any reported problem before continuing.",
+        "On the first Email / reports page, choose Change recipients and save the intended lists, then set the automatic email options before sending a test."
+      ],
+      "notes": [
+        "Imported SMTP reference information shows values that came from the song database. These read-only values do not show the service's current sending account. Use Change sending account to read that account with owner authorization.",
+        "A successful save stores the connection settings. Use Send test email to check actual sending; Save connection does not send a test automatically."
+      ],
+      "key": "connect_ipad",
+      "figures": [
+        {
+          "file": "email-pages/03-set-up-email.png",
+          "caption": "Actual Set up email page with a fictional service address and masked nonfunctional example access key. The access key is distinct from the sending account password."
+        }
+      ]
+    },
+    {
+      "title": "Adding, removing, or replacing recipients",
+      "paragraphs": [
+        "Recipients are the people who receive the messages. Alert recipients receive system notices, including silence-start and silence-end notices. Morning report recipients receive the scheduled daily report. The same person can appear in both lists, but saving one list does not add that person to the other.",
+        "Each Replace the list with box is the complete replacement for its saved list. When adding someone, keep everyone who should continue receiving messages. Removing a person from the replacement box removes that person when you save. An empty replacement list removes all recipients from that list.",
+        "A plain address is sufficient. You can also include a name followed by the address in angle brackets. Separate different people with semicolons, especially when a name contains a comma. For example, Smith, John <john.smith@example.com>; Green, Joe <joe.green@example.com> describes two fictional recipients. Replace these example addresses with the intended recipients' addresses."
+      ],
+      "steps": [
+        "On Email / reports, tap Change recipients and read Current saved list under each recipient heading.",
+        "Under Alert recipients, edit Replace the list with so it contains everyone who should receive system notices.",
+        "Under Morning report recipients, edit Replace the list with so it contains everyone who should receive the daily report.",
+        "Check each complete address, keep semicolons between people, and tap Save recipients to store both replacement lists.",
+        "Read the save result, then return to Email / reports and use Send test email to check the intended destination."
+      ],
+      "notes": [
+        "Recipient changes do not need separate approval in Cloudflare. They apply to the database currently open on this iPad. Messages already saved for delivery keep the destinations chosen when those messages were created."
+      ],
+      "key": "recipients",
+      "subsections": [
+        {
+          "title": "Example: keep Smith, John and add Green, Joe",
+          "paragraphs": [
+            "Suppose the saved alert list contains only Smith, John <john.smith@example.com>. To add Joe without removing John, replace the alert list with Smith, John <john.smith@example.com>; Green, Joe <joe.green@example.com>. The semicolon separates the two people, while each comma remains part of a person’s name."
+          ],
+          "steps": [
+            "Open Change recipients and find the Alert recipients card on the left, or above the morning list on a narrow screen.",
+            "In Replace the list with, retain John’s full entry and append a semicolon followed by Joe’s full name and email address.",
+            "Check that both entries are present, then tap Save recipients. The morning report list changes only if you edited that separate box."
+          ]
+        }
+      ],
+      "figures": [
+        {
+          "file": "email-pages/04-change-recipients.png",
+          "caption": "Actual Change recipients page with fictional people and addresses. The current alert list has Smith, John; the replacement retains him and adds Green, Joe. Both complete lists remain visible."
+        }
+      ]
+    },
+    {
+      "title": "Turning on automatic email and choosing the report time",
+      "paragraphs": [
+        "Enable email controls automatic sending for the open database. Its recipients and a valid service connection must also be saved. The morning report has a separate time and recipient list, so turning email on without those choices does not complete morning report setup.",
+        "Morning report time on this iPad uses the iPad's local date and time. The usual starting time is 05:00, or 5:00 AM. You can choose another time, or leave the field blank to disable scheduled morning delivery while retaining other email functions.",
+        "The app must remain visible and the iPad awake when messages are due. It cannot promise unattended sending while Safari is suspended or the device is asleep. Morning report processing is separate from whether Schedule enabled is on, so pausing the song schedule does not switch off email."
+      ],
+      "steps": [
+        "Return to the first Email / reports page and find the Automatic email section near the top.",
+        "Select Enable email, then choose the intended local time in Morning report time on this iPad.",
+        "If you do not want scheduled morning reports, clear the time instead of entering midnight or changing the recipient list unnecessarily.",
+        "Tap Save email settings and read the save result before returning to your other tasks.",
+        "Keep the app visible and the iPad awake during operation, with a working internet connection available for delivery."
+      ],
+      "notes": [
+        "To stop email sending, clear Enable email and save. Existing pending messages remain saved; turning email back on can allow them to continue. The app reports delivery problems on Email / reports."
+      ],
+      "key": "automatic"
+    },
+    {
+      "title": "Sending a test to the right people",
+      "paragraphs": [
+        "A test checks the saved sending connection without waiting for an automatic event. Choose either a short message or the actual morning report format, then review the full destination before confirming. Sending a test does not replace the normal recipient lists.",
+        "The Send to choice controls which list is used. Alert recipients and Morning report recipients use those saved lists directly. Another test recipient uses the address or semicolon-separated list you enter on this page. Saved test recipient, or normal recipients uses a saved test recipient for a short test when available, then falls back to alert recipients and finally morning report recipients. For a Morning report test, that same choice uses the saved morning report recipients.",
+        "Recipients for this test shows the selected destination, so check this box instead of relying on the name of the Send to choice alone. The final confirmation displays the actual addresses. Reports appear in the message body rather than as report attachments."
+      ],
+      "steps": [
+        "Save the connection, recipients, and Enable email choice, then tap Send test email on the first Email / reports page.",
+        "Under Message to test, choose Short test message for a simple check or Morning report to check the report format.",
+        "Under Send to, choose the intended saved list or select Another test recipient and enter the desired address below it.",
+        "Read Recipients for this test and correct the destination if it does not contain exactly the people you intend.",
+        "Tap Review test email… and check the addresses in the confirmation before approving a real send.",
+        "Return to Email / reports to read Recent email delivery, then ask the recipient to check the inbox and junk or spam folder."
+      ],
+      "notes": [
+        "The test button saves pending Administration changes, including email edits before asking you to confirm sending. Canceling the send confirmation prevents that test from being queued, but does not undo settings already saved."
+      ],
+      "key": "test_email",
+      "figures": [
+        {
+          "file": "email-pages/05-review-test-email.png",
+          "caption": "Actual Send test email page with Morning report selected and the complete fictional morning-report recipients shown. No test was approved or sent."
+        }
+      ]
+    },
+    {
+      "title": "Reading the current sending account",
+      "paragraphs": [
+        "Use Change sending account when you need to inspect or replace the account that sends messages. This page contacts the shared service, so the iPad must be connected to the internet. It needs the separate Owner management key supplied by the service owner, not the Gateway access key used to connect the iPad.",
+        "The saved sending password is never returned to the iPad. Reading the account fills in its provider, username, sending address, display name, and connection details. The blank replacement password field does not mean the service has no password.",
+        "Read the current account before editing it so your changes begin with the latest saved values. If another person changes the account while you are editing, the app asks you to read it again rather than silently replacing that person's changes."
+      ],
+      "steps": [
+        "On Email / reports, tap Change sending account and locate the Owner authorization section at the top.",
+        "Obtain the owner management key from the service owner or the private file ending in Owner-Access.txt that was supplied for this purpose.",
+        "Paste that value into Owner management key, then tap Read sending account settings and wait for the request to finish.",
+        "Check the account fields after the page reports that the current sending account has loaded successfully.",
+        "If you only wanted to inspect the account, tap Back to Email / reports or Cancel without saving any changes."
+      ],
+      "notes": [
+        "A status message may call the same private value the service owner code or ask you to load the current account. The visible Owner management key field and Read sending account settings button perform those actions."
+      ],
+      "key": "sender_read",
+      "figures": [
+        {
+          "file": "email-pages/06-owner-authorization.png",
+          "caption": "Actual owner authorization card with a masked nonfunctional sample owner management key. The owner key is used for this session and is different from the iPad connection key."
+        }
+      ]
+    },
+    {
+      "title": "Changing a Gmail sending account",
+      "paragraphs": [
+        "A Gmail sending account uses its complete account address as Account username. The app also uses that address as Sending email address. Sender name shown on messages is the name recipients see, such as the organization's name, and is separate from the account address.",
+        "Gmail uses an app password for this connection. Obtain the app password for the intended account before changing to that account. An ordinary account password, gateway access key, or owner management key is not a substitute. The installer appendix explains how to obtain a Gmail app password.",
+        "Mail server is fixed to smtp.gmail.com for Gmail, and Port remains 465. Connection security shows TLS from connection start, meaning the connection is encrypted from the outset. Keep the loaded authentication method unless the service owner has instructed you to change it."
+      ],
+      "steps": [
+        "Open Change sending account, enter Owner management key, and tap Read sending account settings before making changes.",
+        "Choose Gmail under Email provider, then enter the complete intended Gmail account address in Account username.",
+        "Check the matching Sending email address and enter the desired organization or sender name in Sender name shown on messages.",
+        "For a different account or a new password, select Replace the saved password and paste the matching app password into New app password or provider credential.",
+        "Review all fields, then follow Saving a sending-account change to confirm the shared change and perform a separate test."
+      ],
+      "notes": [
+        "When keeping the same account and its current password, leave Replace the saved password clear. Reading the account never reveals the saved password."
+      ],
+      "key": "sender_gmail",
+      "figures": [
+        {
+          "file": "email-pages/07-gmail-sending-account.png",
+          "caption": "Actual sender form populated by an intercepted example service response. The saved password is not returned. The public Gmail server, port 465 and TLS details are shown with a fictional sender."
+        }
+      ]
+    },
+    {
+      "title": "Using another supported sending provider",
+      "paragraphs": [
+        "Other SMTP provider allows a compatible email service to send the messages instead of Gmail. SMTP is the connection method used to hand a message to that provider. Ask the provider or service owner for the exact sending settings before changing anything; providers do not all use the same server, username, or password format.",
+        "This app supports an encrypted connection on port 465 with password authentication named PLAIN or LOGIN. It does not support a provider that requires port 587, STARTTLS, or an OAuth sign-in for this connection. If the provider's instructions require one of those alternatives, keep the existing sender while the owner chooses a compatible service.",
+        "Account username can be a complete address or another username supplied by the provider. Sending email address is the address recipients see as the sender; use an address the provider permits. Some providers require it to be verified beforehand. The provider credential may be an app password or another password-like value supplied for sending."
+      ],
+      "steps": [
+        "Read the current account with Owner management key, then choose Other SMTP provider under Email provider.",
+        "Enter the provider's exact Account username and permitted Sending email address, then enter Sender name shown on messages.",
+        "In Mail server, enter the provider's server name without a website prefix, path, or port number.",
+        "Leave Port at 465 and choose the provider's supported PLAIN or LOGIN option under Authentication method.",
+        "Select Replace the saved password when changing the mail server or username, then paste the matching New app password or provider credential.",
+        "Review the completed fields and follow Saving a sending-account change before sending a separate test."
+      ],
+      "notes": [
+        "Changing the sending account does not require replacing the service address or the iPad's connection key. A successful settings save does not establish that the provider accepts the credentials or permits the sending address.",
+        "PLAIN and LOGIN name the password sign-in methods used inside the encrypted connection. Choosing PLAIN here does not turn off TLS encryption."
+      ],
+      "key": "sender_other",
+      "figures": [
+        {
+          "file": "email-pages/08-other-smtp-provider.png",
+          "caption": "Actual Other SMTP provider form with fictional settings and a masked nonfunctional replacement credential. The provider must support immediate TLS on port 465 with PLAIN or LOGIN authentication."
+        }
+      ]
+    },
+    {
+      "title": "Saving a sending-account change or leaving it unchanged",
+      "paragraphs": [
+        "Save sending account changes the shared service immediately after you authorize the confirmation. It affects every iPad using that service, rather than only the open song database. Arrange the change with the service owner and let pending messages finish on the other iPads before replacing the account.",
+        "A saved password is retained when you keep the same account and mail server without choosing Replace the saved password. A different account or server needs its matching replacement credential. Cancel discards unsaved edits; it does not reverse a change that the service has already saved.",
+        "The owner management key and typed replacement password are cleared when you successfully save or leave this task. They are not saved as ordinary iPad connection settings. If you return to make another change, read the account again using the owner key."
+      ],
+      "steps": [
+        "After reading and editing the account, check the provider, username, sending address, sender name, server, and replacement password choice.",
+        "Tap Save sending account and read the confirmation explaining that the account will change for every iPad using the service.",
+        "Approve only when the details are correct, then wait for the save result before navigating away.",
+        "If saving succeeds, return to Email / reports and use Send test email to check actual delivery through the changed account.",
+        "To leave without saving instead, tap Cancel or Back to Email / reports and confirm discarding changes if the app asks."
+      ],
+      "notes": [
+        "If a save times out or the internet connection fails, the service may already have received it. Read sending account settings again before retrying so you can see what was actually saved. No test is sent automatically when the account is saved."
+      ],
+      "key": "sender_save"
+    },
+    {
+      "title": "Checking delivery and returning to the song schedule",
+      "paragraphs": [
+        "Recent email delivery appears on the first Email / reports page. Its newest entries identify the message, when it was created, and its current state. For example, Silence started and Silence ended distinguish the two notices without exposing their full contents. Accepted by mail server means the sending server accepted the message; it does not guarantee that the destination inbox has received or displayed it.",
+        "Pending messages are saved on the iPad and normally retry while the app is running online. Waiting to retry means an earlier attempt could not finish. Pending; iPad is offline calls for an internet connection, while Pending; check email setup calls for reviewing the saved settings. Pending; saved for the previous connection means the app is protecting a message created for a different service rather than redirecting it automatically.",
+        "Uncertain; check Sent Mail before sending another copy means the service could not confirm whether a send was accepted. Automatic retry stops for that message to reduce duplicate mail. Ask the sender's owner to check Sent Mail before preparing another copy. Failed messages need their reported problem investigated; repeated test sends are not a substitute for reading the result."
+      ],
+      "steps": [
+        "Return to Email / reports and read Recent email delivery, including the message label, creation time, and status.",
+        "For pending mail, restore the internet connection or correct the reported settings, then tap Retry pending email if you want an immediate retry.",
+        "For an uncertain result, check the sending account's Sent Mail before creating another message; Retry pending email does not automatically resend uncertain messages.",
+        "Save any remaining edits, close Administration with its Close button, and return to the main song screen.",
+        "Select Schedule enabled to restart the song schedule when you are ready, and check that the main screen shows it is running."
+      ],
+      "notes": [
+        "After reopening the app, Resume bells may be shown if the schedule was previously on; tap it to enable the schedule again. Keep the iPad awake with the app visible during operation.",
+        "For a report before the scheduled time, expand Daily report, tap Preview report, and review its three sections: today's schedule, the last 10 administration entries, and the last 20 activity entries. Send report as email text… asks for confirmation and uses saved morning report recipients, or the saved test recipient if no morning list is present."
+      ],
+      "key": "delivery",
+      "figures": [
+        {
+          "file": "email-pages/09-recent-delivery.png",
+          "caption": "Actual app list populated with synthetic example records: silence start, silence end and morning report accepted by the mail server, plus an offline pending test. These are demonstration records, not real deliveries."
+        }
+      ]
+    },
+    {
+      "key": "troubleshooting",
+      "title": "Finding and correcting common email problems",
+      "paragraphs": [
+        "Start with the message shown by the app and the newest entry in Recent email delivery. Correct the underlying problem before repeatedly sending tests, so that you can distinguish one message from another."
+      ],
+      "table": {
+        "headers": [
+          "What you see",
+          "Where to look and what to do"
+        ],
+        "rows": [
+          [
+            "Save or editing controls are disabled.",
+            "Close Administration, turn off Schedule enabled, and stop any current playback. Open Email / reports again when editing is allowed."
+          ],
+          [
+            "The old email layout still appears.",
+            "Reload the app page after allowing the update to finish. Do not clear website data to refresh the layout, because it contains saved songs and settings."
+          ],
+          [
+            "A private key is rejected.",
+            "Match the requested field to the private record. Gateway access key connects the iPad; Owner management key authorizes sender changes; the provider password is a third, different value."
+          ],
+          [
+            "A person’s name is rejected as a recipient.",
+            "Include the complete email address, such as Smith, John <john.smith@example.com>. Use semicolons between people when names contain commas."
+          ],
+          [
+            "The morning report was not prepared.",
+            "On Email / reports, check Enable email, the morning time and Morning report recipients. Leave the app visible and the iPad awake when the report is due."
+          ],
+          [
+            "The mail server accepted a message, but it is not in the expected inbox.",
+            "Check the exact destination, junk or spam folder, mailbox rules, and conversation grouping. Server acceptance does not prove inbox delivery."
+          ],
+          [
+            "A sender save timed out or its result is unclear.",
+            "Use Read sending account settings before trying again. The request may already be saved; re-reading also protects another owner’s changes."
+          ],
+          [
+            "Other SMTP provider will not save or send.",
+            "Check the username, sending address, password, public mail server and authentication method. This page requires encrypted port 465; it does not support port 587, STARTTLS or OAuth."
+          ],
+          [
+            "A message is held for a previous connection or sender.",
+            "Review the old pending message before creating a fresh one. The app protects it from being redirected through a different service or sender."
+          ],
+          [
+            "The owner page is unavailable or the private record has been lost.",
+            "Ask the service owner to check the installation and private record in the appendix. Neither the app nor Cloudflare can reveal stored passwords."
+          ]
+        ]
+      },
+      "notes": []
+    },
+    {
+      "title": "Installer appendix: use this only for a new sending service",
+      "paragraphs": [
+        "Skip this appendix if Westminster Chimes and Carillon Bells already sends through a working gateway. Use the existing service address and private connection key with Set up email instead. Changing recipients does not require another Cloudflare account, another deployment, or another Gmail app password.",
+        "A gateway is the online service that passes the iPad's messages to the mail provider. Cloudflare calls its running program a Worker. This appendix prepares the supplied Worker package with a Gmail sender; the authorized owner can later change the sender through the app. It does not create accounts or accept service terms on the owner's behalf.",
+        "Complete this installation on a computer. You need the supplied package, permission to manage the intended Cloudflare account, and access to the Gmail sending account. Node.js runs the installation tools; pnpm obtains the components recorded with the package. Wrangler, included in that package, publishes the Worker. Use a supported long-term support (LTS) Node.js release and the package's recommended pnpm version."
+      ],
+      "steps": [
+        "Extract the supplied package, open tools, then open ipad-email-gateway and check that package.json, pnpm-lock.yaml and wrangler.jsonc are present.",
+        "Open a terminal in that folder, keeping it open while you enter each command separately and wait for its result."
       ],
       "commands": [
         {
-          "purpose": "Generate a random access key from 32 random bytes. The result is longer than the gateway's required minimum of 32 characters.",
+          "purpose": "Check the two installation tools. If either is missing, install the supported version before continuing.",
+          "text": "node --version\npnpm --version"
+        }
+      ],
+      "key": "installer_intro",
+      "figures": [
+        {
+          "file": "email-pages/10-email-delivery-flow.png",
+          "caption": "Illustration of the current provider-neutral path: iPad app, Cloudflare sending service, chosen email provider, then recipients. Reports remain email text. No live account or credential values.",
+          "max_height": 5.1
+        }
+      ],
+      "links": [
+        {
+          "label": "Open the official Node.js download page and choose its supported LTS installer",
+          "url": "https://nodejs.org/en/download"
+        },
+        {
+          "label": "Open the official pnpm installation instructions",
+          "url": "https://pnpm.io/installation"
+        }
+      ]
+    },
+    {
+      "title": "Check the package and intended account",
+      "paragraphs": [
+        "Open wrangler.jsonc in a text editor and check the prepared settings below. SMTP is the mail-server connection used by the gateway. The sending address must belong to the Gmail account whose app password will be used. The fictional example@example.com illustrates an address only.",
+        "An origin is the HTTPS scheme and website name at the beginning of the app's address. Keep the approved app origin supplied with the package: the program checks it separately, so changing APP_ORIGIN alone cannot authorize a different website. Obtain a correctly prepared package if the intended app website differs.",
+        "The package creates a SQLite-backed Durable Object, Cloudflare's private delivery record store. Its binding connects the Worker to that store, and its migration creates the store on first deployment. Keep binding MAILBOX, class EmailMailbox, migration tag v1 and new_sqlite_classes together. Do not rename or replace an existing store, because it remembers previous delivery outcomes. Cloudflare's Free plan supports this store, subject to its usage limits; no custom website domain is required."
+      ],
+      "table": {
+        "headers": [
+          "Setting",
+          "Required choice"
+        ],
+        "rows": [
+          [
+            "APP_ORIGIN",
+            "The approved app website origin supplied with the package."
+          ],
+          [
+            "RECIPIENT_POLICY",
+            "operator-managed; recipients are changed in the app without individual Cloudflare approval."
+          ],
+          [
+            "SMTP_HOST and SMTP_PORT",
+            "smtp.gmail.com and 465, with encryption from the start."
+          ],
+          [
+            "SMTP_USER",
+            "The complete Gmail sending account address."
+          ],
+          [
+            "SENDER_NAME",
+            "The intended name shown to recipients."
+          ],
+          [
+            "workers_dev",
+            "true, allowing Cloudflare to supply the gateway address."
+          ]
+        ]
+      },
+      "links": [
+        {
+          "label": "Check Cloudflare’s current Free plan limits for the delivery record store",
+          "url": "https://developers.cloudflare.com/durable-objects/platform/pricing/"
+        }
+      ]
+    },
+    {
+      "title": "Prepare the Gmail app password and separate private keys",
+      "paragraphs": [
+        "Google supplies an app password specifically for this sending connection. It is different from the ordinary Google sign-in password. Cloudflare stores it under the secret name SMTP_PASSWORD; a secret is a private value rather than ordinary published configuration.",
+        "The three keys below serve different purposes. Generate each independently by running the command once for each key, then save each result privately under its correct name. Every key must contain at least 32 characters. Never reuse one key for another role or put a private value into this guide, a website address, or the package files."
+      ],
+      "steps": [
+        "Sign in to the chosen Gmail account, enable 2-Step Verification if needed, then open App passwords in the account's security settings.",
+        "Create a clearly named app password for Westminster Chimes and Carillon Bells, and retain it securely before leaving the page.",
+        "Generate the three separate keys named in the table and keep their labeled values with the service owner's private installation record."
+      ],
+      "commands": [
+        {
+          "purpose": "Generate one random key; repeat separately for each of the three key names.",
           "text": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('base64url'))\""
         }
       ],
+      "table": {
+        "headers": [
+          "Secret name",
+          "Purpose"
+        ],
+        "rows": [
+          [
+            "SMTP_PASSWORD",
+            "Gmail app password; required for original Gmail delivery."
+          ],
+          [
+            "GATEWAY_KEY",
+            "Sending access key; required for the iPad connection."
+          ],
+          [
+            "SENDER_OWNER_KEY",
+            "Owner management key; required to read or change the sender through the app."
+          ],
+          [
+            "SENDER_STORAGE_KEY",
+            "Server-only encryption key; required to protect saved sender changes."
+          ]
+        ]
+      },
       "notes": [
-        "Google may not offer App passwords for some managed accounts, accounts with Advanced Protection, or accounts using only security keys for 2-Step Verification. If the option is unavailable, ask the account owner or administrator to confirm whether this sending method is allowed; do not substitute the ordinary Google sign-in password.",
-        "The generated access key is displayed in the terminal so the installer can save it. Keep that window private and do not include its output in a screenshot. The gateway removes Google's grouping spaces from an app password before using it.",
-        "Keep the supplied port 465 setting. This package deliberately requires encryption from the beginning of the connection; do not change it to another port while following these instructions."
-      ]
-    },
-    {
-      "title": "Install and check the supplied package",
-      "paragraphs": [
-        "The next commands prepare the gateway locally before anything is published. Enter them in the ipad-email-gateway folder and wait for each command to finish successfully before moving on. Installing the recorded versions keeps the components consistent with the supplied package.",
-        "The test command uses a simulated sender and does not send real email. The check command prepares a deployment without publishing it. Passing these checks confirms that the package can be built and that its local checks pass; it does not confirm a working Gmail password."
+        "Gmail may not offer app passwords for some managed or specially protected accounts. Ask the account owner or administrator when the option is unavailable; do not substitute the ordinary sign-in password. The last two secrets are optional for original sending, but both are necessary to enable Change sending account."
       ],
-      "steps": [
-        "Run the frozen installation command, allowing it to download and install the package's required components.",
-        "Run the package's test command and wait for all tests to pass, then run the deployment check without closing the terminal.",
-        "Stop and keep the complete error message if either check fails. Do not remove the lock file or upgrade Wrangler to bypass a failure."
-      ],
-      "commands": [
+      "key": "installer_keys",
+      "figures": [
         {
-          "purpose": "Install the recorded components.",
-          "text": "pnpm install --frozen-lockfile"
+          "file": "email-pages/11-four-private-values.png",
+          "caption": "Illustration distinguishes the saved iPad connection key, session-only owner authorization, service-stored provider password and service-only encryption/storage key. A replacement provider password may be entered briefly in the owner form; the saved password is never returned.",
+          "max_height": 5.1
+        }
+      ],
+      "links": [
+        {
+          "label": "Open Google App passwords for the signed-in sending account",
+          "url": "https://myaccount.google.com/apppasswords"
         },
         {
-          "purpose": "Run the simulated email tests.",
-          "text": "pnpm test"
-        },
-        {
-          "purpose": "Check deployment packaging without publishing.",
-          "text": "pnpm check"
+          "label": "Read Google’s instructions if App passwords is unavailable",
+          "url": "https://support.google.com/accounts/answer/185833"
         }
       ]
     },
     {
-      "title": "Authorize the correct Cloudflare account",
+      "title": "Check the package and authorize deployment",
       "paragraphs": [
-        "Cloudflare authorization lets Wrangler publish the gateway into the chosen account. This management sign-in is separate from normal email operation: the running gateway uses its stored secrets, so an expired installer sign-in does not itself require the iPad to reconnect or stop sending.",
-        "If this is a new Cloudflare account, complete its normal account setup and verification first. Select its Workers Free plan for this installation and avoid optional paid upgrades. If the account belongs to an organization, the installer needs permission to manage its Workers."
-      ],
-      "steps": [
-        "Run the login command below, then follow the Cloudflare authorization page in the browser and sign in with the account that should own the gateway.",
-        "Review the authorization request and allow the installation tool to use the stated account permissions, then return to the terminal for its success message.",
-        "Run the account-check command and compare the listed account with the intended owner before publishing anything into that account.",
-        "If several accounts are listed or the intended account is missing, stop and ask the maintainer to select the correct account in the prepared configuration."
+        "Install the recorded components, run the simulated tests, and check packaging before publishing. These checks do not send email. Keep the lock file and supplied versions rather than upgrading components to bypass a failure.",
+        "Create or sign in to the intended Cloudflare account and complete its normal verification and terms. Choose the Workers Free plan unless the owner has approved another plan. The login command opens Cloudflare authorization; complete that approval and return to the terminal. This management login is for installation and maintenance, not daily iPad sending."
       ],
       "commands": [
         {
-          "purpose": "Authorize the installer using the required management scopes. Wrangler includes its normal offline authorization automatically.",
-          "text": "pnpm exec wrangler login --scopes user:read account:read workers_scripts:write"
+          "purpose": "Install and validate the supplied package, waiting for each command to succeed.",
+          "text": "pnpm install --frozen-lockfile\npnpm test\npnpm check"
         },
         {
-          "purpose": "Check which Cloudflare account is available to this signed-in installer.",
-          "text": "pnpm exec wrangler whoami"
+          "purpose": "Authorize Wrangler and verify the account before publishing.",
+          "text": "pnpm exec wrangler login --scopes user:read account:read workers_scripts:write\npnpm exec wrangler whoami"
         }
       ],
-      "notes": [
-        "If the browser does not open automatically, use the authorization link printed by Wrangler while leaving the command running. Complete the browser approval and allow its return to the temporary local sign-in page.",
-        "For a later management sign-in problem, use the normal Wrangler login flow again. Do not manually exchange a refresh token or discard a newly issued replacement token. The standard tool saves renewed credentials itself."
-      ]
+      "steps": [
+        "Check that the account listed by Wrangler is the intended owner, and resolve any multiple-account choice before continuing with deployment.",
+        "In Cloudflare, open Compute and Workers & Pages, then check for the service name supplied in wrangler.jsonc before creating anything.",
+        "If that service already exists, confirm its ownership and purpose first; publishing the same name can update an existing Worker without a name-conflict warning."
+      ],
+      "figures": [
+        {
+          "file": "cloudflare-home.jpg",
+          "caption": "Cloudflare account home, shown for orientation. Open Compute and then Workers & Pages to find the intended service. The listed technical service name can differ between installations."
+        }
+      ],
+      "links": [
+        {
+          "label": "Open the Cloudflare account dashboard",
+          "url": "https://dash.cloudflare.com/"
+        }
+      ],
+      "commands_position": "before_steps"
     },
     {
-      "title": "Create the gateway and store its secrets",
+      "title": "Create the Worker and enter its four secrets",
       "paragraphs": [
-        "The first deployment creates the Worker, which is Cloudflare's name for the running gateway, and creates its SQLite-backed delivery store. Create the Worker before storing its secrets so that the secret commands have an existing service to update. Until both required secrets are present, this package rejects sending requests as unconfigured.",
-        "Before the first deployment, open Workers & Pages in the intended Cloudflare account and check whether the package service name already exists. A deployment can replace the running code of an existing same-name Worker without a name-in-use warning. If a service already exists, confirm with its owner that this is the intended installation before continuing. Keep the supplied service name, delivery-store class and migration unchanged."
-      ],
-      "steps": [
-        "Run the first deployment command and read any setup prompt carefully, accepting creation of the intended Worker and its SQLite-backed Durable Object only.",
-        "If Cloudflare asks for a workers.dev subdomain, choose an appropriate available name for this account and record the resulting gateway address printed after deployment.",
-        "Run the SMTP_PASSWORD secret command and paste the Gmail app password into its private prompt, rather than adding the password to the command itself.",
-        "Run the GATEWAY_KEY secret command and paste the separately generated access key into its private prompt, keeping the same key for the later iPad setup.",
-        "Run the final deployment command to confirm the prepared package remains published, then keep its base HTTPS address with the private installation record."
+        "Deploy the supplied Worker first so that the secret commands have an existing service to update. Requests fail as unconfigured until the delivery secrets are present. If Cloudflare requests a workers.dev subdomain, choose an appropriate available name and retain the resulting base HTTPS address.",
+        "Enter private values only at the secret commands' hidden prompts, never as command arguments. The final deployment confirms the supplied package remains published. Keep the original service and delivery store during later updates."
       ],
       "commands": [
         {
-          "purpose": "Create the Worker and its delivery store on the first deployment.",
+          "purpose": "Create the Worker and its delivery store.",
           "text": "pnpm deploy"
         },
         {
-          "purpose": "Store the Gmail app password through a private prompt.",
-          "text": "pnpm exec wrangler secret put SMTP_PASSWORD"
+          "purpose": "Enter each separately labeled private value at its corresponding hidden prompt.",
+          "text": "pnpm exec wrangler secret put SMTP_PASSWORD\npnpm exec wrangler secret put GATEWAY_KEY\npnpm exec wrangler secret put SENDER_OWNER_KEY\npnpm exec wrangler secret put SENDER_STORAGE_KEY"
         },
         {
-          "purpose": "Store the installation's private access key through a private prompt.",
-          "text": "pnpm exec wrangler secret put GATEWAY_KEY"
-        },
-        {
-          "purpose": "Confirm the complete supplied package is deployed.",
+          "purpose": "Confirm the complete package is published.",
           "text": "pnpm deploy"
         }
       ],
       "notes": [
-        "For the optional dashboard route, open Compute, choose Workers & Pages, select the intended service, and open Settings. Under Runtime variables and secrets, choose Add variable to open the Add environment variable dialog. Enter the exact secret name in Key and its private value in Value, select the Secret checkbox, leave Production selected, and choose Add variable and deploy. Repeat for the second secret, making sure Secret is selected each time.",
-        "The dashboard cannot show an existing secret's value after it is stored. Use the private installation record when connecting the iPad or replacing a secret, rather than expecting to recover it from Cloudflare.",
-        "The normal recipient policy is operator-managed. Do not create an ALLOWED_RECIPIENTS secret or maintain a second address list for this policy; the operator saves recipient changes in the iPad app."
-      ]
-    },
-    {
-      "title": "Check configuration without sending a message",
-      "paragraphs": [
-        "The gateway has a private health address that checks whether its required settings are present. A ready result does not sign in to Gmail or send a message, so it cannot prove that the Gmail app password works. Opening the health address in an ordinary browser tab is not sufficient because the request must also carry the private access key.",
-        "The installer can use the following PowerShell check on the computer. Paste the complete block as shown, then answer its two prompts. The gateway address is the base HTTPS address printed by deployment, without /send or /health. The key prompt hides the value while it is entered, and the block removes its temporary plaintext copy when finished."
+        "The dashboard alternative is Compute, Workers & Pages, the service, then Settings. Under Runtime variables and secrets, choose Add variable. In Add environment variable, enter the secret name in Key and its private value in Value, select Secret, leave Production selected, then choose Add variable and deploy. Repeat for all four secrets. Stored values cannot later be revealed on the dashboard."
       ],
-      "commands": [
+      "figures": [
         {
-          "purpose": "Check the gateway's saved configuration without sending email.",
-          "text": "$gatewayAddress = Read-Host 'Paste the gateway base HTTPS address'\n$privateKey = Read-Host 'Paste the gateway access key' -AsSecureString\n$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($privateKey)\ntry {\n  $plainKey = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)\n  $healthAddress = $gatewayAddress.TrimEnd('/') + '/health'\n  $healthHeaders = @{ Authorization = 'Bearer ' + $plainKey }\n  Invoke-RestMethod -Uri $healthAddress -Headers $healthHeaders\n} finally {\n  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)\n  Remove-Variable plainKey, privateKey, healthHeaders -ErrorAction SilentlyContinue\n}"
+          "file": "cloudflare-add-secret.jpg",
+          "caption": "Actual Cloudflare Add environment variable form, shown blank with Secret selected. Enter one exact secret name and its private value, leaving Production selected before deploying."
         }
-      ],
-      "notes": [
-        "A status value of ready means the required configuration is present. An HTTP 401 result points to an access-key mismatch, while HTTP 503 means a required setting is absent or not accepted by this package. Neither result is a reason to weaken the gateway's checks.",
-        "If the health check cannot complete, preserve the nonsecret error message and ask the maintainer to review it before attempting a real test message."
       ]
     },
     {
-      "title": "Connect the iPad and confirm one real test",
+      "title": "Hand over the connection and confirm it on the iPad",
       "paragraphs": [
-        "The iPad connection is entered once in the app's Installer settings. It uses the gateway address and access key prepared above; the Gmail app password stays in Cloudflare. The saved connection is shared by the app's databases in the same browser installation, so creating or opening another song database does not normally require entering it again.",
-        "Alert recipients receive system alerts, including Silence-start and Silence-end notices. Morning report recipients receive the scheduled report. Enter complete addresses and separate several addresses with commas or semicolons. A fictional address such as example@example.com illustrates the format only; use an address the installer is authorized to contact for the final test."
+        "Give the authorized operator the gateway's base HTTPS address and GATEWAY_KEY privately. Give SENDER_OWNER_KEY only to someone authorized to change the shared sender. Keep SENDER_STORAGE_KEY and the Gmail app-password record with the service owner; neither belongs in the iPad's connection fields.",
+        "Set up email connects an iPad to this existing service. Change sending account uses the separate owner key to read current settings and save an encrypted replacement. Saving a sender confirms storage, not successful provider authorization, and affects every iPad using the service.",
+        "Gmail uses its complete account address, app password and smtp.gmail.com on port 465. Other SMTP provider supports a public server name, port 465, password authentication named PLAIN or LOGIN, and a separate sending email address when required. Obtain those settings from the provider. This form does not support port 587, its STARTTLS encryption upgrade, or browser-based provider sign-in known as OAuth."
       ],
       "steps": [
-        "Open Email / reports in Westminster Chimes and Carillon Bells, expand Installer settings, and enter the gateway's base HTTPS address and private access key.",
-        "Check the Alert recipients and Morning report recipients fields, choose the intended morning time, enable email, and select Save to keep the settings.",
-        "Choose Send test message and read its confirmation carefully before approving it, because this step sends a real message to the displayed recipient or recipients.",
-        "Wait for that test entry to show Accepted by Gmail in the recent delivery list, then check the receiving mailbox and its junk folder for the message.",
-        "Keep the app visible and online when automatic reports and alerts are expected, and retain the private installation record with the service owner for future maintenance."
+        "Follow Set up email in the main guide, enter the supplied service address and sending key, then select Save connection on the iPad.",
+        "Save the intended recipients, morning time and Enable email setting, then use Send test email to review the destination before approving one real message.",
+        "Wait for Accepted by mail server in the recent delivery list, then confirm that the receiving mailbox actually contains the message."
       ],
       "notes": [
-        "A test message uses the optional advanced Test recipient first, otherwise Alert recipients, otherwise Morning report recipients. The confirmation shows the chosen destination before the operator approves sending.",
-        "Accepted by Gmail confirms that Gmail accepted the message for delivery; it does not prove that a recipient opened it or that final delivery succeeded. The recent list distinguishes the message type and its creation time, including separate Silence-start and Silence-end labels.",
-        "Morning delivery uses the iPad's local time. A blank morning time disables automatic morning reports. If the app is visible but offline when a report is due, it can prepare and save the report for delivery after the connection returns. An already saved message keeps its original content and creation time when retried.",
-        "If the app was suspended at the scheduled time, reopening it later on the same date allows it to prepare that day's report if one has not already been recorded. It does not automatically create missing reports for earlier dates. Cloudflare cannot read the iPad's current schedule or logs while the app is suspended, and messages still waiting after seven days expire rather than being sent automatically."
+        "An authenticated /health check can confirm required configuration without contacting the mail server, but opening that address in an ordinary browser tab supplies no access key. A ready result does not validate a provider password or prove message delivery. Keep the app visible, the iPad awake and the connection available when automatic messages are due."
       ]
     },
     {
-      "title": "If a setup check fails",
+      "title": "Retain the private record and recover carefully",
       "paragraphs": [
-        "Start with the message's own entry in the recent delivery list rather than sending another test immediately. Pending or offline means the message is still saved on the iPad. Waiting to retry means the app will try the same saved message again under its existing retry rules. Uncertain means acceptance could not be confirmed; check the sender's Sent Mail before deciding whether another copy is needed.",
-        "If the gateway reports HTTP 401, compare the iPad's saved access key with the installation record and the GATEWAY_KEY secret. If it reports HTTP 403, verify that the app is open at the approved website and that the supplied package matches that website. If it reports HTTP 503, check both secrets and the prepared settings, remembering that a ready health check still does not prove the Gmail password is valid.",
-        "HTTP 429 means a sending limit has been reached. This gateway permits ten sending attempts per minute and one hundred per UTC day, in addition to Gmail's own limits. Allow the existing saved message to wait rather than repeatedly creating new messages. The normal message limit is twenty recipients, and reports are sent as formatted email text with a plain-text alternative, without an attachment.",
-        "If Google has revoked the app password, create a replacement for the same sending account and update only SMTP_PASSWORD. Google revokes app passwords when the account password changes. Updating that secret does not require changing the iPad's gateway key. If the gateway key itself must be replaced, update GATEWAY_KEY in Cloudflare and the iPad's saved key together so that they continue to match.",
-        "If Cloudflare management sign-in expires during later maintenance, authorize Wrangler again using the normal login procedure. This is separate from routine sending and should not be presented to the operator as a daily renewal task. When asking for assistance, provide the nonsecret error text, message label, and creation time; never include either private value or a screenshot showing one."
+        "Retain the Cloudflare owner, Worker name, gateway address, approved app website, supplied package and all four separately labeled secrets securely. The public guide must remain separate from that private record. Cloudflare sign-in can be renewed through normal Wrangler login during maintenance; its expiry does not itself stop routine sending.",
+        "Replace a revoked original Gmail app password through SMTP_PASSWORD. Once an owner has saved sender settings through the app, that encrypted replacement takes precedence: update its password through Change sending account instead. Replacing the original secret does not change an already saved override.",
+        "A lost sending key must be replaced in Cloudflare and on every authorized iPad. A lost owner key can be replaced independently. Preserve the original storage encryption key: replacing it cannot recover previously encrypted sender settings and prevents those settings from being opened. Obtain qualified recovery help rather than deleting the delivery store or expecting a silent return to the original sender.",
+        "Before changing servers or accounts, review pending messages. Existing retries remain associated with their original server, username and sending address; a different identity is held rather than silently reused. An uncertain result requires checking the sender's Sent Mail before creating another copy.",
+        "For failures, retain the message label, creation time and nonsecret error. An access error suggests a mismatched key or approved website; an unavailable owner page suggests missing management secrets or unreadable saved settings. Do not share private keys, passwords or screenshots exposing them."
       ]
     }
   ]
