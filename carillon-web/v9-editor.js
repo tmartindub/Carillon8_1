@@ -16,9 +16,7 @@ const V9Editor=(()=>{
   }
   function val(row,key){const e=row.querySelector('[data-key="'+key+'"]');return e.type==='checkbox'?e.checked:e.value.trim();}
   function addressList(raw){
-    const entries=String(raw||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean);
-    if(entries.some(x=>!/^([^\s@<>?,;&:#]+)@([^\s@<>?,;&:#]+)\.[^\s@<>?,;&:#]+$/.test(x)))throw Error('Use complete email addresses separated by commas or semicolons.');
-    return entries;
+    return String(raw||'').trim()?CarillonEmail.recipients(raw):[];
   }
   function monthDay(date){
     if(!date)return '';
@@ -33,7 +31,7 @@ const V9Editor=(()=>{
   }
   function init(api,refreshReport){
     const dirty=new Set(),loaded=new Set(),pendingFiles=new Map(),selection=new Map();
-    let active='',style=0,locked=false,browseRow=null;
+    let active='',style=0,locked=false,browseRow=null,emailPage='home',senderDirty=false,senderConfig=null,senderBusy=false;
     let silenceRules=[],silenceIndex=0;
     const message=(text,attention=false)=>{
       const notice=$('toolsMessage');notice.textContent=text;notice.hidden=!text;
@@ -45,6 +43,9 @@ const V9Editor=(()=>{
       dirty.clear();loaded.clear();selection.clear();pendingFiles.clear();$('pendingChanges').textContent='';
       silenceRules=[];
       $('pendingClose').hidden=true;$('adminFooter').hidden=false;$('composeInfo').textContent='';$('reportPreview').open=false;
+      senderDirty=false;senderConfig=null;
+      if($('sender_owner_key')){$('sender_owner_key').value='';$('sender_password').value='';}
+      showEmailPage('home');
     }
     function pick(row){
       const body=row.parentElement;
@@ -100,6 +101,8 @@ const V9Editor=(()=>{
       if(panel==='reportsPanel'){
         const mail=plan.mail||{};for(const k of mailKeys)$(k).value=mail[k]??(k==='smtp_port'?'587':['gateway_url','morning_time'].includes(k)?$(k).defaultValue:'');
         $('email_enabled').checked=!!Number(mail.email_enabled);
+        if($('emailCurrentAlerts'))$('emailCurrentAlerts').textContent=mail.email_recipients||'No alert recipients.';
+        if($('emailCurrentMorning'))$('emailCurrentMorning').textContent=mail.morning_report_recipients||'No morning report recipients.';
       }
       if(panel==='handsPanel'){style=plan.handStyle||0;drawHands();}
       if(panel==='silencePanel'){
@@ -120,9 +123,9 @@ const V9Editor=(()=>{
       if(panel==='randomPanel')for(let i=1;i<=7;i++)randomRow(i,(plan.rotation||[]).find(r=>Number(r.slot)===i)||{folder:i===1?plan.fallbackFolder:''});
       if(body.rows.length)pick(body.rows[0]);
     }
-    function collect(){
+    function collect(changes=dirty){
       const plan=api.plan(),next={...plan};
-      if(dirty.has('systemPanel')){
+      if(changes.has('systemPanel')){
         next.name=$('orgName').value.trim();if(!next.name)throw Error('Enter an organization name.');
         next.logging=$('logPlayback').checked;next.fallbackFolder=$('fallbackFolder').value.trim();
         const s={...plan.special,silence_enabled:Number($('specialOn').checked)};
@@ -132,14 +135,14 @@ const V9Editor=(()=>{
         if(funeral.some(Boolean)&&(!funeral.every(Boolean)||funeral[0]+'T'+funeral[2]>=funeral[1]+'T'+funeral[3]))throw Error('Enter a complete funeral period with the end after its start.');
         s.ash_wed_end=s.ash_wed_begin;next.special=s;next.windows=ChurchDatabase.specialWindows(s);
       }
-      if(dirty.has('reportsPanel')){
+      if(changes.has('reportsPanel')){
         const m={email_enabled:Number($('email_enabled').checked)};
         for(const k of mailKeys)m[k]=$(k).value.trim();
         for(const k of ['email_recipients','test_recipient','morning_report_recipients'])addressList(m[k]);
         if(m.email_enabled)CarillonEmail.settings(m);
         next.mail=m;
       }
-      if(dirty.has('groupsPanel')){
+      if(changes.has('groupsPanel')){
         const groups=[],names=new Set(),renamed=new Map();
         for(const row of $('groupRows').rows){
           const name=val(row,'name'),start=val(row,'start'),end=val(row,'end'),time=BellSchedule.timeValue(val(row,'time'));
@@ -151,7 +154,7 @@ const V9Editor=(()=>{
         next.groups=groups;next.songs=plan.songs.map(s=>renamed.has(s.group.toLowerCase())?{...s,group:renamed.get(s.group.toLowerCase())}:s);
         next.songs=ChurchCalendar.sync(next).songs;
       }
-      if(dirty.has('randomPanel'))next.rotation=Array.from($('randomRows').rows,row=>{
+      if(changes.has('randomPanel'))next.rotation=Array.from($('randomRows').rows,row=>{
         const start=annual(val(row,'start')),end=annual(val(row,'end')),folder=val(row,'folder');
         if(Number(row.dataset.slot)>1&&Boolean(start)!==Boolean(end))throw Error('Enter both From and Until for a seasonal override.');
         if(Number(row.dataset.slot)>1&&folder&&(!start||!end))throw Error('Enter From and Until dates for '+folder+' so its season can be selected.');
@@ -159,7 +162,7 @@ const V9Editor=(()=>{
         if(pendingFiles.has(row)&&!folder)throw Error('Enter a collection name for the selected MP3s.');
         return {slot:Number(row.dataset.slot),folder,start,end};
       });
-      if(dirty.has('silencePanel')){
+      if(changes.has('silencePanel')){
         captureSilence();
         next.rules=silenceRules.map((rule,index)=>{
           const start=BellSchedule.timeValue(rule.start),end=BellSchedule.timeValue(rule.end);
@@ -167,29 +170,156 @@ const V9Editor=(()=>{
           return {...rule,label:rule.label.trim()||'Silence Window '+rule.id,start,end,days:rule.days.slice()};
         });
       }
-      if(dirty.has('handsPanel'))next.handStyle=style;
+      if(changes.has('handsPanel'))next.handStyle=style;
       return next;
     }
-    async function commit(){
-      if(!dirty.size)return true;
-      try{const next=collect();const saved=await api.edit(async()=>{
+    async function commit(onlyPanel){
+      if(senderBusy){message('Wait for the sending-account request to finish before saving other settings.',true);return false;}
+      if(senderDirty&&(!onlyPanel||onlyPanel==='reportsPanel'))return saveSender();
+      const changes=onlyPanel?new Set(dirty.has(onlyPanel)?[onlyPanel]:[]):new Set(dirty);
+      if(!changes.size)return true;
+      const savedEmailPage=emailPage;
+      try{const next=collect(changes);const saved=await api.edit(async()=>{
         const notes=[];
-        for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
-        await api.save(next,false,'Administration settings saved: '+[...dirty].map(panel=>$('tab-'+panel)?.textContent||panel).join(', ')+'.');
+        if(changes.has('randomPanel'))for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
+        await api.save(next,false,'Administration settings saved: '+[...changes].map(panel=>$('tab-'+panel)?.textContent||panel).join(', ')+'.');
         await api.email.show().catch(error=>{$('emailDeliveryStatus').textContent=error.message;});
-        begin();open(active);message(['Administration settings saved.',...notes].join(' '));return true;
+        if(onlyPanel){
+          for(const panel of changes){dirty.delete(panel);loaded.delete(panel);}
+          $('pendingChanges').textContent=dirty.size?'Changes remain pending until Save.':'';
+          $('pendingClose').hidden=true;$('adminFooter').hidden=false;open(active);
+        }else{begin();open(active);if(active==='reportsPanel')showEmailPage(savedEmailPage);}
+        message(['Administration settings saved.',...notes].join(' '));return true;
       });
         if(!saved){message('Settings were not saved. Finish or cancel the unsaved song edits, then try again.',true);return false;}
         return true;
       }catch(error){message(error.message,true);return false;}
     }
     $('saveAndClose').onclick=async()=>{if(await commit())$('closePanel').click();};
-    $('discardAndClose').onclick=()=>{begin();$('closePanel').click();};
+    $('discardAndClose').onclick=()=>{if(senderBusy)return;begin();$('closePanel').click();};
     $('keepEditing').onclick=()=>{$('pendingClose').hidden=true;$('adminFooter').hidden=false;$('saveAdmin').focus();};
     function canClose(){
-      if(!dirty.size)return true;
+      if(senderBusy){message('Wait for the sending-account request to finish before leaving this page.',true);return false;}
+      if(!dirty.size&&!senderDirty){clearSender();return true;}
       $('pendingClose').hidden=false;$('adminFooter').hidden=true;$('keepEditing').focus();return false;
     }
+    function clearSender(){
+      senderConfig=null;senderDirty=false;
+      for(const id of ['sender_owner_key','sender_password'])if($(id))$(id).value='';
+      if($('sender_replace_password'))$('sender_replace_password').checked=false;
+    }
+    function canNavigate(panel){
+      if(senderBusy){message('Wait for the sending-account request to finish before leaving this page.',true);return false;}
+      if(active==='reportsPanel'&&emailPage==='sender'&&panel!=='reportsPanel'){
+        if(senderDirty&&!confirm('Discard the unsaved sending-account changes and open the other Administration tab?'))return false;
+        clearSender();
+      }
+      return true;
+    }
+    function showEmailPage(page){
+      emailPage=page;
+      for(const section of $('reportsPanel').querySelectorAll('[data-email-page]'))section.hidden=section.dataset.emailPage!==page;
+      if(page==='test')showTestDestination();
+      if(page==='sender'&&!senderConfig)$('sender_config_status').textContent='Enter the service owner code, then choose Load current sending account. The existing sender continues working until an authorized change is saved.';
+    }
+    function leaveEmailPage(page='home'){
+      if(senderBusy){message('Wait for the sending-account request to finish.',true);return false;}
+      if((dirty.has('reportsPanel')||senderDirty)&&!confirm('Discard the unsaved email changes and return to Email / reports?'))return false;
+      if(dirty.has('reportsPanel')){dirty.delete('reportsPanel');load('reportsPanel');}
+      clearSender();$('pendingChanges').textContent=dirty.size?'Changes remain pending until Save.':'';
+      showEmailPage(page);return true;
+    }
+    function showTestDestination(){
+      const mail=api.plan().mail||{},source=$('emailTestSource').value;
+      $('emailTestDestination').value=source==='alerts'?mail.email_recipients||'':source==='morning'?mail.morning_report_recipients||'':source==='custom'?$('test_recipient').value:
+        $('emailTestKind').value==='morning'?mail.morning_report_recipients||'':mail.test_recipient||mail.email_recipients||mail.morning_report_recipients||'';
+      $('test_recipient').readOnly=source!=='custom'&&source!=='saved';
+    }
+    async function senderRequest(method,payload){
+      const key=$('sender_owner_key').value.trim();
+      if(key.length<32)throw Error('Enter the separate service owner code. The iPad connection key and Gmail app password do not authorize sending-account changes.');
+      const transport=CarillonEmail.settings(api.plan().mail||{}),revision=api.emailRevision();
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
+      try{
+        const response=await fetch(transport.url.replace(/\/send$/,'/sender-config'),{method,mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
+          headers:{Authorization:'Bearer '+key,...(payload?{'Content-Type':'application/json'}:{})},signal:controller.signal,...(payload?{body:JSON.stringify(payload)}:{})});
+        let result;try{result=await response.json();}catch(error){throw Error('The email service did not return valid sending-account settings. The current sender was not changed.');}
+        if(!response.ok)throw Error(result.message||(response.status===404?'This service does not support in-app sending-account changes yet.':'Sending-account request failed (HTTP '+response.status+').'));
+        if(revision!==api.emailRevision())throw Error('The database or email connection changed while the request was running. Reload the sending account before continuing.');
+        if(!Number.isInteger(result.revision)||result.revision<0||typeof result.username!=='string'||typeof result.displayName!=='string'||typeof result.host!=='string'||Number(result.port)!==465||
+          result.provider!==undefined&&!['gmail','smtp'].includes(result.provider)||result.authType!==undefined&&!['plain','login'].includes(result.authType)||
+          result.fromAddress!==undefined&&typeof result.fromAddress!=='string')
+          throw Error('The service returned unsupported sending-account settings. The form was not updated.');
+        return result;
+      }catch(error){
+        if(error.name==='AbortError')throw Error('The sending-account request timed out. Reload the current account before retrying; the service may already have saved a submitted change.');
+        if(error instanceof TypeError)throw Error('The email service could not be reached. Check the internet connection, then read the current sending account before retrying; a submitted change may already have been saved.');
+        throw error;
+      }
+      finally{clearTimeout(timeout);}
+    }
+    $('loadSenderConfig').onclick=async()=>{
+      if(locked||senderBusy)return;
+      if(senderDirty&&!confirm('Discard the pending sending-account edits and load the saved account?'))return;
+      senderBusy=true;$('sender_config_status').textContent='Loading current sending account…';
+      lock(locked);
+      try{
+        const config=await senderRequest('GET');senderConfig=config;senderDirty=false;
+        $('sender_provider').value=config.provider||'gmail';$('sender_from').value=config.fromAddress||config.username;$('sender_auth').value=config.authType||'plain';
+        $('sender_user').value=config.username;$('sender_name').value=config.displayName;
+        $('sender_host').value=config.host;$('sender_port').value=String(config.port);
+        $('sender_password').value='';$('sender_replace_password').checked=false;
+        $('sender_host').readOnly=$('sender_provider').value==='gmail';
+        $('sender_from').readOnly=$('sender_provider').value==='gmail';
+        $('sender_config_status').textContent='Current sending account loaded. Its saved password is private and is not returned to this iPad.';
+        message('');
+      }catch(error){message(error.message,true);$('sender_config_status').textContent=error.message;}
+      finally{senderBusy=false;lock(locked);}
+    };
+    async function saveSender(){
+      if(locked||senderBusy)return false;
+      try{
+        if(!senderConfig)throw Error('Load the current sending account before saving changes.');
+        const username=$('sender_user').value.trim(),displayName=$('sender_name').value.trim(),provider=$('sender_provider').value;
+        const host=$('sender_host').value.trim().toLowerCase(),fromAddress=provider==='gmail'?username:$('sender_from').value.trim(),authType=$('sender_auth').value;
+        if(!username||username.length>254||/[\r\n\u0000]/.test(username))throw Error('Enter the mail account username without line breaks.');
+        if(CarillonEmail.recipients(fromAddress).length!==1||CarillonEmail.recipients(fromAddress)[0]!==fromAddress)throw Error('Enter one complete sending email address without a display name.');
+        if(provider==='gmail'&&(host!=='smtp.gmail.com'||username!==fromAddress))throw Error('Gmail uses smtp.gmail.com and the same account and sending email address.');
+        if(!host||host.length>253||!host.includes('.')||/[\s:/@\[\]\\]/.test(host))throw Error('Enter the public SMTP server name without a URL, port or IP address.');
+        if(!displayName||displayName.length>100||/[\r\n]/.test(displayName))throw Error('Enter a sender name of at most 100 characters on one line.');
+        const replace=$('sender_replace_password').checked,password=$('sender_password').value;
+        if(replace&&!password.trim())throw Error('Enter the new app password, or clear Replace saved app password to keep it.');
+        if((username!==senderConfig.username||host!==senderConfig.host.toLowerCase())&&!replace)throw Error('A different sending account or mail server requires its matching new password.');
+        if(!confirm('Save the sending account '+username+' for every iPad using this email service? Finish pending messages on the other iPads first. No test email will be sent automatically.'))return false;
+        const payload={revision:senderConfig.revision,username,displayName,provider,host,port:465,fromAddress,authType,...(replace?{password}:{})};
+        senderBusy=true;
+        const saved=await api.edit(async()=>{
+          await senderRequest('PATCH',payload);api.emailNotice?.('Email sending account settings updated.');return true;
+        });
+        if(!saved)throw Error('Sending-account changes were not saved. Finish or cancel the unsaved song edits first.');
+        clearSender();showEmailPage('home');message('Sending account saved in the email service. Its password and the owner code were cleared from this form.');return true;
+      }catch(error){message(error.message,true);$('sender_config_status').textContent=error.message;return false;}
+      finally{senderBusy=false;lock(locked);}
+    }
+    $('saveSenderConfig').onclick=saveSender;
+    $('sender_provider').onchange=()=>{
+      const gmail=$('sender_provider').value==='gmail';$('sender_host').readOnly=gmail;$('sender_from').readOnly=gmail;
+      if(gmail){$('sender_host').value='smtp.gmail.com';$('sender_from').value=$('sender_user').value;$('sender_auth').value='plain';}
+      senderDirty=true;
+    };
+    $('sender_user').addEventListener('input',()=>{if($('sender_provider').value==='gmail')$('sender_from').value=$('sender_user').value;});
+    $('sender_replace_password').onchange=()=>{$('sender_password').disabled=locked||!$('sender_replace_password').checked;if(!$('sender_replace_password').checked)$('sender_password').value='';senderDirty=true;};
+    for(const button of $('reportsPanel').querySelectorAll('[data-email-open]'))button.onclick=()=>{
+      if(emailPage!==button.dataset.emailOpen&&!leaveEmailPage(button.dataset.emailOpen))return;
+      showEmailPage(button.dataset.emailOpen);
+    };
+    for(const button of $('reportsPanel').querySelectorAll('[data-email-back]'))button.onclick=()=>leaveEmailPage();
+    for(const button of $('reportsPanel').querySelectorAll('[data-email-save]'))button.onclick=async()=>{
+      if(await commit('reportsPanel')){clearSender();showEmailPage('home');}
+    };
+    $('emailTestSource').onchange=showTestDestination;
+    $('emailTestKind').onchange=showTestDestination;
+    $('test_recipient').addEventListener('input',showTestDestination);
     function drawHands(){
       const time=new Date(2000,0,1,10,10);
       for(const button of $('handGallery').children)button.setAttribute('aria-pressed',String(Number(button.value)===style));
@@ -205,6 +335,10 @@ const V9Editor=(()=>{
     for(const panel of editable){
       $(panel).addEventListener('input',e=>{
         if(e.target.closest('#reportPreview')||e.target.id==='silenceWindow')return;
+        if(panel==='reportsPanel'){
+          if(e.target.closest('#emailSenderPage')){if(e.target.id!=='sender_owner_key')senderDirty=true;return;}
+          if(['emailTestSource','emailTestKind'].includes(e.target.id))return;
+        }
         if(panel==='silencePanel')captureSilence();
         mark(panel);
       });
@@ -242,25 +376,28 @@ const V9Editor=(()=>{
     };
     $('clearFuneral').onclick=()=>{for(const k of dates.filter(d=>d.startsWith('other_')))$(k).value='';mark('systemPanel');};
     $('calcHoly').onclick=()=>{const s=ChurchCalendar.holyDates({},new Date());for(const k of dates)if(s[k])$(k).value=s[k];mark('systemPanel');};
-    $('saveAdmin').onclick=commit;
-    $('cancelAdmin').onclick=()=>{begin();open(active);message('Changes cancelled.');};
+    $('saveAdmin').onclick=()=>commit();
+    $('cancelAdmin').onclick=()=>{if(senderBusy)return;begin();open(active);if(active==='reportsPanel')showEmailPage('home');message('Changes cancelled.');};
     function openReport(){ $('reportPreview').open=true;refreshReport(); }
     $('previewReport').onclick=openReport;
     $('reportPreview').ontoggle=()=>{if($('reportPreview').open)refreshReport();};
     $('openReportTab').addEventListener('click',()=>setTimeout(openReport,0));
     async function sendTest(morning){
+      const source=$('emailTestSource').value;
       if(!await commit())return;
       try{
         const m=api.plan().mail||{};
         if(!Number(m.email_enabled))throw Error('Enable email before sending a test.');
-        const addresses=addressList(morning?m.morning_report_recipients:m.test_recipient||m.email_recipients||m.morning_report_recipients);
+        const destination=source==='alerts'?m.email_recipients:source==='morning'?m.morning_report_recipients:source==='custom'?m.test_recipient:
+          morning?m.morning_report_recipients:m.test_recipient||m.email_recipients||m.morning_report_recipients;
+        const addresses=addressList(destination);
         if(!addresses.length)throw Error('Enter the recipient for this test.');
         if(!confirm('Send '+(morning?'the morning report as email text':'a test message')+' to '+addresses.join(', ')+'?'))return;
-        if(morning)await api.email.report(true);else await api.email.test();
+        if(morning)await api.email.report(true,destination);else await api.email.test(destination);
       }catch(error){message(error.message);}
     }
     $('emailFields').oninput=()=>{$('composeInfo').textContent='';};
-    $('testEmail').onclick=()=>sendTest(false);$('testMorning').onclick=()=>sendTest(true);
+    $('testEmail').onclick=()=>sendTest($('emailTestKind').value==='morning');$('testMorning').onclick=()=>sendTest(true);
     $('mailReport').onclick=async()=>{
       if(!await commit())return;
       try{
@@ -273,22 +410,26 @@ const V9Editor=(()=>{
     function lock(value){
       locked=value;
       for(const id of ['systemFields','emailFields','groupRows','randomRows','silenceEditor','handGallery','gridNav']){
-        for(const e of $(id).querySelectorAll('input,button,select'))e.disabled=locked;
+        for(const e of $(id).querySelectorAll('input,button,select,textarea'))if(!e.closest('#reportPreview'))e.disabled=locked||senderBusy&&!!e.closest('#emailSenderPage');
       }
+      for(const e of $('reportsPanel').querySelectorAll('[data-email-open],[data-email-back]'))e.disabled=false;
       $('previewReport').disabled=false;
+      $('sender_password').disabled=locked||senderBusy||!$('sender_replace_password').checked;
       for(const id of ['saveAdmin','cancelAdmin','calcGroups','addGenerator'])$(id).disabled=locked;
     }
     function prepareFontCheck(){
       for(const panel of editable)if(!loaded.has(panel)){load(panel);loaded.add(panel);}
     }
     function open(panel){
+      if(panel!=='reportsPanel'){$('sender_owner_key').value='';$('sender_password').value='';}
       active=panel;const isAdmin=!!$('tab-'+panel);
       $('saveAdmin').hidden=$('cancelAdmin').hidden=!isAdmin;
       $('gridNav').hidden=!grids[panel];$('addGroup').hidden=$('deleteGroup').hidden=panel!=='groupsPanel';$('clearRule').hidden=panel!=='silencePanel';
       if(editable.includes(panel)&&!loaded.has(panel)){load(panel);loaded.add(panel);}
+      if(panel==='reportsPanel')showEmailPage(emailPage);
       lock(locked);
     }
-    return {open,begin,lock,prepareFontCheck,pending:()=>dirty.size>0,canClose};
+    return {open,begin,lock,prepareFontCheck,pending:()=>dirty.size>0||senderDirty||senderBusy,emailBusy:()=>senderBusy,canNavigate,canClose};
   }
   return {init};
 })();

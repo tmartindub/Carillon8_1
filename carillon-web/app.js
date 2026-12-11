@@ -574,10 +574,13 @@
     $('overlay').hidden=true;if(modalTrigger)modalTrigger.focus();
   }
   function openPanel(button){
+    if(operatorTools.emailBusy())return;
+    if(!$('overlay').hidden&&!operatorTools.canClose())return;
     operatorTools.begin();modalTrigger=button;
     showPanel(button.dataset.panel,button.textContent);
   }
   function showPanel(panel,label){
+    if(!operatorTools.canNavigate(panel))return;
     $('fileMenu').open=false;
     document.querySelectorAll('.dialog section').forEach(s=>s.hidden=s.id!==panel);
     const tab=admin.select(panel);

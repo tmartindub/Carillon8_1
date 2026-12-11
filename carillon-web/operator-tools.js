@@ -40,7 +40,7 @@ const OperatorTools=(()=>{
       message('');document.querySelector('.dialog').classList.toggle('wideClock',panel==='clockPanel');
       editor.open(panel);draw();
     }
-    return {open,draw,lock:editor.lock,begin:editor.begin,prepareFontCheck:editor.prepareFontCheck,canClose:editor.canClose,pending:editor.pending};
+    return {open,draw,lock:editor.lock,begin:editor.begin,prepareFontCheck:editor.prepareFontCheck,canClose:editor.canClose,pending:editor.pending,emailBusy:editor.emailBusy,canNavigate:editor.canNavigate};
   }
   return {init,activeSlot,randomSong};
 })();

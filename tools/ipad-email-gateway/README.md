@@ -39,7 +39,65 @@ The deployment is not complete until an authorized operator has signed into Clou
 
 The private setup handoff supplies the deployed Worker's base HTTPS address and access key. Use that supplied address under Email / reports; a prepared installation may already have it filled in. Enter the private gateway access key, verify the retained recipients, enable email, and save. Preserve the existing URL of the iPad app and its browser storage. Morning reports default to **5:00 AM in the iPad's local time** and are automatic once email is configured. The time remains editable; an explicitly blank time disables morning delivery. The sending address and display name are determined by the gateway configuration; verify them with the person maintaining the service.
 
-The browser sends reports while the app is open and visible. If the app is suspended or offline at 5:00 AM, delivery waits until the app is active and online again. This service does not bypass Safari suspension, and cannot read an iPad's current schedule or activity log while the browser is suspended. Queued messages use their original creation time and content when retried.
+The browser sends reports while the app is open and visible. A visible but offline app can prepare a due report and save it for delivery when connectivity returns. Reopening a suspended app after the scheduled time can prepare that day's report if none has already been recorded; it does not backfill missed earlier dates. This service does not bypass Safari suspension, and cannot read an iPad's current schedule or activity log while the browser is suspended. Queued messages use their original creation time and content when retried.
+
+## Owner-authorized sender settings
+
+The existing sending configuration continues to work without any new management secrets. To enable the app's owner-only sender page, provision two additional, independent random secrets of at least 32 characters through hidden Wrangler prompts:
+
+```text
+pnpm exec wrangler secret put SENDER_OWNER_KEY
+pnpm exec wrangler secret put SENDER_STORAGE_KEY
+```
+
+`SENDER_OWNER_KEY` authorizes only the sender-management endpoint. It is distinct from `GATEWAY_KEY`, which continues to authorize sending and health checks. An owner enters the management key for the current sender-settings operation; the app must not persist it in browser storage, exports or logs. `SENDER_STORAGE_KEY` stays server-side and encrypts saved sender overrides with AES-GCM. All three keys must be independent; reusing either client key as the storage key, or using the sending key as the owner key, disables management without disabling original environment-based sending. Preserve the storage key in the private owner handoff: losing or replacing it without retaining the original makes existing encrypted overrides unreadable. There is deliberately no endpoint that returns a saved password, either key, or an unencrypted configuration export.
+
+`GET /sender-config` requires `Authorization: Bearer <sender owner key>`. It returns only:
+
+```json
+{
+  "revision": 0,
+  "provider": "gmail",
+  "host": "smtp.gmail.com",
+  "port": 465,
+  "username": "example@example.com",
+  "fromAddress": "example@example.com",
+  "authType": "plain",
+  "displayName": "Westminster Chimes and Carillon Bells",
+  "passwordSaved": true,
+  "configured": true
+}
+```
+
+Revision zero represents the original Cloudflare environment configuration. Once an owner saves an override, the same Durable Object stores a separate encrypted `sender:configuration` record, and later sending uses that saved configuration. The original environment secrets and values are not changed. They are used only when no override exists; an unreadable saved override fails closed rather than silently changing back to the original sender.
+
+`PATCH /sender-config` uses the same owner authorization and `Content-Type: application/json`. Its strict body is:
+
+```json
+{
+  "revision": 0,
+  "provider": "gmail",
+  "host": "smtp.gmail.com",
+  "port": 465,
+  "username": "example@example.com",
+  "fromAddress": "example@example.com",
+  "authType": "plain",
+  "displayName": "Westminster Chimes and Carillon Bells",
+  "password": "<new Gmail app password, when required>"
+}
+```
+
+Read the current revision first. `username` and `displayName` are required. The additional provider fields are optional for compatibility; omitted fields retain the current provider settings. Old encrypted records without these fields retain their Gmail defaults. An omitted or empty `password` retains the password only when the SMTP host and username are unchanged. Changing either requires a replacement password, preventing a retained credential from being sent to a different server. For Gmail, grouping whitespace is removed and account addresses are normalized to lowercase. For Other SMTP, username case is retained and password contents, including spaces, are preserved exactly; a nonempty whitespace password is therefore a replacement rather than a retain request.
+
+`provider` is `gmail` or `smtp`. Gmail requires `smtp.gmail.com`, port 465 and a complete account email address. Other SMTP accepts a public DNS hostname, port 465, a bounded username that need not be an email address, and a valid separate `fromAddress`. IP literals, URLs, local/private hostnames and reserved internal suffixes are rejected. Cloudflare's TCP destination restrictions additionally reject private resolved addresses; hostname validation alone is not a substitute for that runtime protection. The `fromAddress` must be authorized by the actual mail provider; saving an address does not establish permission to send as it. `authType` is `plain` or `login` for password authentication over implicit TLS. The pinned library does not provide provider OAuth support or correct handling for every provider-specific authentication scheme.
+
+Port 587 is deliberately rejected. In the pinned SMTP library, `startTls:true` upgrades only if the server advertises STARTTLS and can otherwise proceed to authentication without encryption. There is no supported mandatory-STARTTLS option, and the connection hook runs after authentication. All configured sending therefore uses `secure:true`, `startTls:false` on port 465. Do not advertise OAuth-only providers or providers whose documented submission endpoint requires port 587 as supported by this form. No attachments, Cloudflare management credentials or provider OAuth tokens are accepted by this endpoint.
+
+A successful save returns HTTP 200 with `{status:"saved",revision,provider,host,port,username,fromAddress,authType,displayName,passwordSaved:true}` and does **not** connect to SMTP or send a test. It confirms storage, not mail-provider authorization. A stale revision returns HTTP 409 with `status:"conflict"`; read current settings again before submitting another change. Malformed settings return 400, settings bodies over 8 KiB return 413, wrong owner authorization returns 401, and a wrong website origin returns 403. Missing management secrets, unreadable encrypted settings, or a failed storage commit return 503 with a nonsecret explanation. Existing sender settings are retained when validation, revision comparison or the storage transaction fails.
+
+Sender changes affect every iPad using the same gateway. Existing accepted or uncertain message IDs retain their outcomes. New reservations record the host, port, username and From address as a single sending identity; legacy reservations infer their original Gmail identity from a previous username-only record or the unchanged environment sender. A known retry for the same identity can use a corrected password under its original message ID. Changing the server, username or From address holds the previous retry with HTTP 409 and `status:"failed"`, without another SMTP attempt. An already-running send keeps the configuration it captured. Review pending messages before changing accounts: a message still only on an iPad and never received by the gateway has no server-side sender reservation yet. The Durable Object binding, class, migration and object name remain unchanged, preserving all existing delivery records.
+
+This page can configure an already-deployed gateway. It cannot create a Cloudflare account, accept its terms, authorize account management, or deploy a first Worker. Those first-service actions remain the owner's separate authorized setup workflow.
 
 ## Delivery contract
 
@@ -71,6 +129,6 @@ Send `Authorization: Bearer <gateway access key>` as a header. Browser CORS allo
 
 Limits are 20 recipients per message, 2 MiB of UTF-8 email text, 3 MiB per HTTP request, 250 subject characters, 10 sending attempts per minute and 100 per UTC day. Gmail's own limits also apply. Message IDs may contain ASCII letters, digits, hyphens and colons, up to 160 characters.
 
-The Durable Object stores message IDs, content hashes, sending status, timestamps, and rate counters. It does not store the report body, SMTP password, or gateway key in delivery records. It preserves outcomes to prevent later duplicate sends. Worker observability is disabled in this project's deployment configuration and the SMTP library's logging is disabled.
+The Durable Object stores message IDs, content hashes, sending status, timestamps, sender identities and rate counters. It does not store the report body, SMTP password, or gateway key in delivery records. Its separate optional sender-configuration record contains only a revision, random IV and authenticated ciphertext. It preserves delivery outcomes to prevent later duplicate sends. Worker observability is disabled in this project's deployment configuration and the SMTP library's logging is disabled.
 
-There is deliberately no unauthenticated sending endpoint and no endpoint for changing SMTP credentials, choosing an arbitrary mail server or uploading attachments. Keep the access key private; do not embed it in public application files or URLs. The installation needs that key only once, and the operator can then manage normal recipients through the app.
+There is deliberately no unauthenticated sending or sender-management endpoint, no unrestricted port or private-network selection and no attachment upload. Keep the access keys private; do not embed them in public application files or URLs. The installation needs its sending key once, and the operator can then manage normal recipients through the app. Owner-only sender changes use the separate management key and the constrained TLS-only SMTP configuration.

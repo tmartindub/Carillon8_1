@@ -108,24 +108,40 @@ with sync_playwright() as pw:
             page.wait_for_timeout(50)
         raise AssertionError("Timed out waiting for outgoing email state")
 
+    def email_screen(name):
+        active = page.locator('[data-email-page]:visible').get_attribute('data-email-page')
+        if active == name:
+            return
+        if active != 'home':
+            page.click(f'[data-email-page="{active}"]>button[data-email-back]')
+        if name != 'home':
+            page.click(f'[data-email-open="{name}"]')
+
     page.goto(url)
     expect(page.locator("#offline")).to_contain_text("Ready to open offline")
     page.click('nav [data-panel="reportsPanel"]')
     expect(page.locator("#gateway_url")).to_have_value("https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev")
     expect(page.locator("#morning_time")).to_have_value("05:00")
-    expect(page.locator("#emailConnectionSetup")).not_to_have_attribute("open", "")
+    expect(page.locator("#emailOpenSetup")).to_be_visible()
     expect(page.locator("#gateway_url")).to_be_hidden()
     expect(page.locator("#gateway_key")).to_be_hidden()
     expect(page.locator("#email_enabled")).to_be_visible()
-    expect(page.locator("#email_recipients")).to_be_visible()
+    expect(page.locator("#email_recipients")).to_be_hidden()
     expect(page.locator("#emailConnectionStatus")).to_contain_text("Setup required")
-    page.locator("#emailConnectionSetup > summary").click()
-    page.locator("#emailMoreOptions").evaluate("e=>e.open=true")
+    email_screen("setup")
     page.fill("#gateway_url", gateway)
     page.fill("#gateway_key", key)
-    page.fill("#test_recipient", "operator@example.org")
+    page.click('[data-email-save="setup"]')
+    expect(page.locator('[data-email-page="home"]')).to_be_visible()
+    email_screen("recipients")
     page.fill("#morning_report_recipients", "pastor@example.org;deacon@example.org")
     page.fill("#email_recipients", "alerts@example.org")
+    page.click('[data-email-save="recipients"]')
+    expect(page.locator('[data-email-page="home"]')).to_be_visible()
+    email_screen("test")
+    page.fill("#test_recipient", "operator@example.org")
+    page.click("#saveAdmin")
+    email_screen("home")
     page.fill("#morning_time", "")
     page.check("#email_enabled")
     page.click("#saveAdmin")
@@ -134,17 +150,22 @@ with sync_playwright() as pw:
 
     # Test sends require confirmation, then deliver without navigating to Mail.
     page.once("dialog", lambda dialog: dialog.dismiss())
+    email_screen("test")
     page.click("#testEmail")
     assert not requests
     page.once("dialog", lambda dialog: dialog.accept())
+    email_screen("test")
     page.click("#testEmail")
-    expect(page.locator("#emailDeliveryStatus")).to_contain_text("Gmail accepted")
+    expect(page.locator("#emailDeliveryStatus")).to_contain_text("mail server accepted")
     assert requests[-1]["kind"] == "test"
     assert requests[-1]["to"] == ["operator@example.org"]
     assert page.url.startswith(url)
 
     page.once("dialog", lambda dialog: dialog.accept())
-    page.click("#testMorning")
+    email_screen("test")
+    page.select_option("#emailTestKind", "morning")
+    page.click("#testEmail")
+    page.select_option("#emailTestKind", "test")
     wait_state(lambda state: len(state["jobs"]) == 2 and all(job["status"] == "sent" for job in state["jobs"]))
     assert requests[-1]["to"] == ["pastor@example.org", "deacon@example.org"]
     assert "CARILLON BELLS — DAILY REPORT" in requests[-1]["text"]
@@ -153,9 +174,11 @@ with sync_playwright() as pw:
     assert key not in requests[-1]["text"]
 
     page.locator("#reportPreview").evaluate("e=>e.open=true")
+    email_screen("home")
     page.click("#previewReport")
     expect(page.locator("#reportText")).to_contain_text("Activity log — last 20 entries")
     page.once("dialog", lambda dialog: dialog.accept())
+    email_screen("home")
     page.click("#mailReport")
     wait_state(lambda state: len(state["jobs"]) == 3 and all(job["status"] == "sent" for job in state["jobs"]))
     assert requests[-1]["kind"] == "report", [request["kind"] for request in requests]
@@ -172,6 +195,7 @@ with sync_playwright() as pw:
     context.set_offline(True)
     count = len(requests)
     page.once("dialog", lambda dialog: dialog.accept())
+    email_screen("test")
     page.click("#testEmail")
     expect(page.locator("#emailDeliveryStatus")).to_contain_text("1 pending")
     queued = page.evaluate(read_state)["jobs"][-1]
@@ -211,6 +235,7 @@ with sync_playwright() as pw:
     # If the gateway accepted but its response was lost, retry the identical message ID.
     mode = "lost"
     page.once("dialog", lambda dialog: dialog.accept())
+    email_screen("test")
     page.click("#testEmail")
     expect(page.locator("#emailDeliveryStatus")).to_contain_text("remains saved for retry")
     lost_id = requests[-1]["id"]
@@ -218,6 +243,7 @@ with sync_playwright() as pw:
     mode = "sent"
     page.reload()
     reports()
+    email_screen("home")
     page.click("#retryEmail")
     wait_state(lambda state: state["jobs"][-1]["status"] == "sent")
     assert requests[-1]["id"] == lost_id
@@ -227,18 +253,21 @@ with sync_playwright() as pw:
     reports()
     mode = "unknown"
     page.once("dialog", lambda dialog: dialog.accept())
+    email_screen("test")
     page.click("#testEmail")
     expect(page.locator("#emailDeliveryStatus")).to_contain_text("acceptance is uncertain")
     unknown_id = requests[-1]["id"]
     count = len(requests)
     mode = "sent"
     page.evaluate("advanceEmailClock(120000)")
+    email_screen("home")
     page.click("#retryEmail")
     wait_state(lambda state: state["jobs"][-1]["status"] == "unknown")
     assert len(requests) == count
     assert page.evaluate(read_state)["jobs"][-1]["id"] == unknown_id
 
     # Morning delivery is automatic once per database per local date, across restarts.
+    email_screen("home")
     page.fill("#morning_time", "00:01")
     page.click("#saveAdmin")
     expect(page.locator("#pendingChanges")).to_have_text("")
@@ -380,6 +409,7 @@ with sync_playwright() as pw:
     reports()
     context.set_offline(True)
     page.once("dialog", lambda dialog: dialog.accept())
+    email_screen("test")
     page.click("#testEmail")
     expect(page.locator("#emailDeliveryStatus")).to_contain_text("1 pending")
     pending_id = page.evaluate(read_state)["jobs"][-1]["id"]
@@ -435,10 +465,16 @@ with sync_playwright() as pw:
     expect(page.locator("#offline")).to_contain_text("Ready to open offline")
     page.click('nav [data-panel="reportsPanel"]')
     expect(page.locator("#morning_time")).to_have_value("05:00")
-    page.locator("#emailConnectionSetup > summary").click()
+    email_screen("setup")
     page.fill("#gateway_url", gateway)
     page.fill("#gateway_key", key)
+    page.click('[data-email-save="setup"]')
+    expect(page.locator('[data-email-page="home"]')).to_be_visible()
+    email_screen("recipients")
     page.fill("#morning_report_recipients", "pastor@example.org")
+    page.click('[data-email-save="recipients"]')
+    expect(page.locator('[data-email-page="home"]')).to_be_visible()
+    email_screen("home")
     page.check("#email_enabled")
     page.click("#saveAdmin")
     expect(page.locator("#toolsMessage")).to_have_text("Administration settings saved.")
@@ -475,4 +511,4 @@ with sync_playwright() as pw:
     boundary.close()
     assert not errors, errors
     browser.close()
-    print("PASS inline reports, simple email UI/advanced setup, recipient routing, offline restart, cache/audio retention, stable-ID retries, uncertain-send suppression, alert condition deduplication/recovery/restart and legacy queue coalescing, daily delivery, 5 AM local default, stale-tab protection, and database isolation. No real email sent.")
+    print("PASS inline reports, four-page email navigation/setup, recipient routing, offline restart, cache/audio retention, stable-ID retries, uncertain-send suppression, alert condition deduplication/recovery/restart and legacy queue coalescing, daily delivery, 5 AM local default, stale-tab protection, and database isolation. No real email sent.")

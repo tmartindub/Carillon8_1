@@ -60,48 +60,72 @@
 
 <section id="randomPanel" role="tabpanel" aria-labelledby="tab-randomPanel" hidden><p>Slot 1 is the fallback. Slots 2–7 repeat every year. The first matching slot wins. Scheduled recordings in the matching folder are reused automatically.</p><p id="randomStatus" role="status"></p><div class="gridScroll"><table class="editGrid"><thead><tr><th scope="col">Slot</th><th scope="col">Collection / folder</th><th scope="col">Add recordings</th><th scope="col">From (month/day)</th><th scope="col">Until (month/day)</th></tr></thead><tbody id="randomRows"></tbody></table></div><input hidden id="poolFiles" type="file" multiple accept=".mp3,audio/mpeg"><p id="poolCount"></p><button id="addGenerator">Add Random Music Generator to playlist</button></section>
 <section id="reportsPanel" role="tabpanel" aria-labelledby="tab-reportsPanel" hidden>
-<div id="emailFields"><h3>Email delivery</h3>
+<div id="emailFields" class="emailPages">
+<section id="emailHomePage" data-email-page="home" aria-labelledby="emailHomeTitle">
+<h3 id="emailHomeTitle">Email / reports</h3>
 <p id="emailConnectionStatus" role="status">Checking email connection settings…</p>
-<div class="adminColumns"><div>
+<div class="emailCard"><h4>Automatic email</h4><div class="emailOperating">
 <label class="check"><input type="checkbox" id="email_enabled"> Enable email</label>
-<label>Alert recipients<input id="email_recipients" type="text"></label>
-</div><div>
-<label>Morning report recipients<input id="morning_report_recipients" type="text"></label>
-<div class="morningReportTime"><label for="morning_time">Morning report time on this iPad</label>
-<input id="morning_time" type="time" step="60" value="05:00" aria-describedby="morningTimeHelp">
-<p id="morningTimeHelp">Leave the time blank to disable morning delivery.</p></div>
-</div></div>
-<p>Keep Westminster Chimes and Carillon Bells visible and awake. Saved pending messages retry when the app is online.</p>
-<p>Use Save below to keep these settings. A test asks for confirmation before sending.</p>
-<button id="testEmail" type="button">Send test message…</button>
-<p id="composeInfo" role="status"></p>
-<details id="emailMoreOptions"><summary>More email options</summary>
-<label>Test recipient (optional)<input id="test_recipient" type="text"></label>
-<p>Leave this blank to send a test to Alert recipients, or Morning report recipients if no Alert recipients are entered.</p>
-<button id="testMorning" type="button">Send test morning report…</button>
-</details>
-<details id="emailConnectionSetup"><summary>Installer settings</summary>
-<p>The installer enters this connection once on this iPad. It is shared by databases on this device; recipients and morning settings belong to each database. No service login is needed for everyday use.</p>
-<div class="adminColumns"><div>
-<label>Sending gateway URL<input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev"></label>
-<label>Gateway access key<input id="gateway_key" type="password" autocomplete="off" minlength="32"></label>
-<p>Paste the gateway access key from your private iPad email setup file. The Gmail app password is already configured in the sending gateway.</p>
-</div><div>
-<details><summary>Imported Gmail settings</summary>
-<label>SMTP host<input id="smtp_host" type="text" readonly></label>
-<label>SMTP port (STARTTLS)<input id="smtp_port" type="number" readonly></label>
-<label>Sender email<input id="email_user" type="text" readonly></label>
-<label>Sender display name<input id="from_address" type="text" readonly></label>
-<p>The Gmail app password is configured in the sending gateway.</p></details></div></div></details>
+<div class="morningReportTime"><label for="morning_time">Morning report time on this iPad</label><input id="morning_time" type="time" step="60" value="05:00" aria-describedby="morningTimeHelp"><p id="morningTimeHelp">Leave the time blank to disable morning delivery.</p></div>
+<button type="button" data-email-save="home">Save email settings</button></div><p class="emailHint">Keep Westminster Chimes and Carillon Bells visible and the iPad awake when messages are due. Saved pending messages retry when the app is online.</p></div>
+<div class="emailActions" aria-label="Email settings pages">
+<button id="emailOpenSetup" type="button" data-email-open="setup"><strong>Set up email</strong><span>Connect this iPad to the sending service.</span></button>
+<button id="emailOpenRecipients" type="button" data-email-open="recipients"><strong>Change recipients</strong><span>Add, remove or replace alert and morning report recipients.</span></button>
+<button id="emailOpenSender" type="button" data-email-open="sender"><strong>Change sending account</strong><span>Review and update the sending account used by the service.</span></button>
+<button id="emailOpenTest" type="button" data-email-open="test"><strong>Send test email</strong><span>Choose the message and review its destination before sending.</span></button>
 </div>
-<p id="emailDeliveryStatus" role="status">Email delivery is not configured.</p>
-<ul id="emailDeliveryList" aria-label="Recent email delivery"></ul>
-<button id="retryEmail" type="button">Retry pending email</button>
-<details id="reportPreview"><summary>Daily report</summary><h3>Daily report</h3>
-<button id="previewReport" type="button">Preview report</button>
-<button id="refreshReport">Refresh report</button> <button id="saveReport" disabled>Save daily report</button>
+<div class="emailCard emailSection"><h4>Recent email delivery</h4><p id="emailDeliveryStatus" role="status">Email delivery is not configured.</p><ul id="emailDeliveryList" aria-label="Recent email delivery"></ul><button id="retryEmail" type="button">Retry pending email</button></div>
+<details id="reportPreview" class="emailSection"><summary>Daily report</summary><h3>Daily report</h3>
+<button id="previewReport" type="button">Preview report</button><button id="refreshReport">Refresh report</button> <button id="saveReport" disabled>Save daily report</button>
 <button id="htmlReport" disabled>Save HTML daily report</button> <button id="mailReport" type="button">Send report as email text…</button>
-<p id="reportNote">Today's schedule and recent activity are included in the email body. No attachment is needed.</p><pre id="reportText" style="font:20px/1.55 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details></section>
+<p id="reportNote">Today's schedule and recent activity are included in the email body. No attachment is needed.</p><pre id="reportText" style="font:20px/1.55 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+</section>
+<section id="emailSetupPage" data-email-page="setup" aria-labelledby="emailSetupTitle" hidden>
+<button type="button" class="emailBack" data-email-back>← Back to Email / reports</button><h3 id="emailSetupTitle">Set up email</h3>
+<p>Connect this iPad to an existing sending service using the service address and private access key supplied by its owner. The connection is shared by song databases in this browser installation; recipients and morning settings belong to each database.</p>
+<div id="emailConnectionSetup" class="emailCard"><h4>Existing service connection</h4>
+<label for="gateway_url">Sending gateway URL</label><input id="gateway_url" type="url" autocomplete="off" value="https://carillon-ipad-email.carillon-ipad-email-gateway.workers.dev">
+<label for="gateway_key">Gateway access key</label><input id="gateway_key" type="password" autocomplete="off" minlength="32">
+<p class="emailHint">Paste the private gateway access key supplied for this installation. The Gmail app password is stored in the sending service and is a different value.</p></div>
+<div class="emailCard emailSection"><h4>Creating a service for the first time</h4><p>The service owner first prepares the Cloudflare account and Gmail sender on a computer. Follow the illustrated setup guide, then return here with the service address and private connection key.</p><a class="emailGuideLink" href="../docs/pdf/Westminster-Chimes-and-Carillon-Bells-iPad-Cloudflare-Setup-Guide.pdf" target="_blank" rel="noopener">Open the Cloudflare Email Setup Guide</a></div>
+<details class="emailSection"><summary>Imported SMTP reference information</summary><p>These values came from the song database. They do not show the sending service's current configuration. Use Change sending account to read the service settings with owner authorization.</p><div class="emailGrid"><div><label for="smtp_host">SMTP host</label><input id="smtp_host" type="text" readonly><label for="smtp_port">SMTP port (STARTTLS)</label><input id="smtp_port" type="number" readonly></div><div><label for="email_user">Sender email</label><input id="email_user" type="text" readonly><label for="from_address">Sender display name</label><input id="from_address" type="text" readonly></div></div></details>
+<div class="emailPageActions"><button type="button" data-email-save="setup">Save connection</button><button type="button" data-email-back>Cancel</button></div>
+</section>
+<section id="emailRecipientsPage" data-email-page="recipients" aria-labelledby="emailRecipientsTitle" hidden>
+<button type="button" class="emailBack" data-email-back>← Back to Email / reports</button><h3 id="emailRecipientsTitle">Change recipients</h3>
+<p>Enter the complete replacement list. Keep an existing person in the list when adding someone new. Separate people with semicolons; an empty list removes its recipients. Recipient changes do not require separate Cloudflare approval.</p>
+<div class="emailGrid"><div class="emailCard"><h4>Alert recipients</h4><p class="emailHint">Current saved list</p><p id="emailCurrentAlerts" class="emailCurrent">No saved recipients.</p><label for="email_recipients">Replace the list with</label><textarea id="email_recipients" rows="4" spellcheck="false" placeholder="Smith, John &lt;john.smith@example.com&gt;; Green, Joe &lt;joe.green@example.com&gt;"></textarea><p class="emailHint">Alert recipients receive system alerts, including silence-start and silence-end notices.</p></div>
+<div class="emailCard"><h4>Morning report recipients</h4><p class="emailHint">Current saved list</p><p id="emailCurrentMorning" class="emailCurrent">No saved recipients.</p><label for="morning_report_recipients">Replace the list with</label><textarea id="morning_report_recipients" rows="4" spellcheck="false" placeholder="Smith, John &lt;john.smith@example.com&gt;; Green, Joe &lt;joe.green@example.com&gt;"></textarea><p class="emailHint">Morning report recipients receive the scheduled daily report.</p></div></div>
+<div class="emailPageActions"><button type="button" data-email-save="recipients">Save recipients</button><button type="button" data-email-back>Cancel</button></div>
+</section>
+<section id="emailSenderPage" data-email-page="sender" aria-labelledby="emailSenderTitle" hidden>
+<button type="button" class="emailBack" data-email-back>← Back to Email / reports</button><h3 id="emailSenderTitle">Change sending account</h3>
+<p>Owner authorization is required to read or change the sending account. These settings affect every iPad using this service. Gmail and compatible SMTP providers use an encrypted connection on port 465. The current sending service stays in place until you save an authorized change.</p>
+<div class="emailCard"><h4>Owner authorization</h4><label for="sender_owner_key">Owner management key</label><input id="sender_owner_key" type="password" autocomplete="off" aria-describedby="senderOwnerHelp"><p id="senderOwnerHelp" class="emailHint">Use the separate owner management key supplied by the service owner. It is used for this session and is not saved on this iPad.</p><button id="loadSenderConfig" type="button">Read sending account settings</button><p id="sender_config_status" role="status" aria-live="polite">Enter the owner management key to read the current service settings.</p></div>
+<div class="emailGrid emailSection"><div class="emailCard"><h4>Sending account</h4>
+<label for="sender_provider">Email provider</label><select id="sender_provider"><option value="gmail">Gmail</option><option value="smtp">Other SMTP provider</option></select>
+<label for="sender_user">Account username</label><input id="sender_user" type="text" autocomplete="off">
+<label for="sender_from">Sending email address</label><input id="sender_from" type="email" autocomplete="off">
+<label for="sender_name">Sender name shown on messages</label><input id="sender_name" type="text" autocomplete="off">
+<label class="emailCheck"><input id="sender_replace_password" type="checkbox">Replace the saved password</label>
+<label for="sender_password">New app password or provider credential</label><input id="sender_password" type="password" autocomplete="new-password" disabled>
+<p class="emailHint">The saved password is never displayed. Keep it unless replacing it. A different account needs its own matching credential; Gmail uses an app password.</p></div>
+<div class="emailCard"><h4>Connection details</h4>
+<label for="sender_host">Mail server</label><input id="sender_host" type="text" value="smtp.gmail.com" readonly>
+<label for="sender_port">Port</label><input id="sender_port" type="number" value="465" readonly>
+<label for="sender_security">Connection security</label><input id="sender_security" type="text" value="TLS from connection start" readonly>
+<label for="sender_auth">Authentication method</label><select id="sender_auth"><option value="plain">PLAIN</option><option value="login">LOGIN</option></select>
+<p class="emailHint">For another SMTP provider, use its supplied mail server, username, sending address and authentication method. The provider must support encrypted SMTP on port 465 with a password. Port 587, STARTTLS and OAuth sign-in are not supported.</p>
+<p class="emailHint">Changing the sending account leaves the service address and the iPad's connection key in place.</p></div></div>
+<div class="emailPageActions"><button id="saveSenderConfig" type="button">Save sending account</button><button type="button" data-email-back>Cancel</button></div>
+</section>
+<section id="emailTestPage" data-email-page="test" aria-labelledby="emailTestTitle" hidden>
+<button type="button" class="emailBack" data-email-back>← Back to Email / reports</button><h3 id="emailTestTitle">Send test email</h3><p>Choose the message and destination, then review the complete recipient list before confirming a real test.</p>
+<div id="emailMoreOptions" class="emailGrid"><div class="emailCard"><h4>Test details</h4><label for="emailTestKind">Message to test</label><select id="emailTestKind"><option value="test">Short test message</option><option value="morning">Morning report</option></select><label for="emailTestSource">Send to</label><select id="emailTestSource"><option value="saved">Saved test recipient, or normal recipients</option><option value="alerts">Alert recipients</option><option value="morning">Morning report recipients</option><option value="custom">Another test recipient</option></select><label for="test_recipient">Another test recipient</label><input id="test_recipient" type="text" autocomplete="off" aria-describedby="emailTestHelp"><p id="emailTestHelp" class="emailHint">Use a complete address. Names can be included, such as Smith, John &lt;john.smith@example.com&gt;. Separate people with semicolons.</p></div>
+<div class="emailCard"><h4>Complete destination list</h4><label for="emailTestDestination">Recipients for this test</label><textarea id="emailTestDestination" rows="5" readonly aria-describedby="emailTestDestinationHelp"></textarea><p id="emailTestDestinationHelp" class="emailHint">The confirmation will show the addresses selected here. Reports are sent as email text, without a report attachment.</p><p id="composeInfo" role="status" aria-live="polite"></p></div></div>
+<div class="emailPageActions"><button id="testEmail" type="button">Review test email…</button><button id="testMorning" type="button" hidden>Send test morning report…</button><button type="button" data-email-back>Cancel</button></div>
+</section>
+</div></section>
 <section id="clockPanel" hidden><canvas id="clockFace" width="1680" height="864" role="img" aria-label="Carillon clock"></canvas></section>
 <section id="handsPanel" role="tabpanel" aria-labelledby="tab-handsPanel" hidden><div class="handColumns"><div id="handGallery" aria-label="Clock hand styles"></div><div><h3 id="handName"></h3><div class="faceCrop"><canvas id="handPreview" width="1680" height="864" aria-label="Preview on the Carillon clock face"></canvas></div></div></div></section>
 <section id="databasePanel" role="tabpanel" aria-labelledby="tab-databasePanel" hidden>

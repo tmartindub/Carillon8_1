@@ -2,11 +2,23 @@
 const CarillonEmail=(()=>{
   const unchanged=Symbol('unchanged');
   const jobLabels={test:'Test message',report:'Daily report','morning-test':'Morning report test',morning:'Morning report',alert:'System alert'};
-  const addresses=value=>[...new Set(String(value||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean))];
+  const addresses=value=>{
+    const result=[],seen=new Set();
+    for(const part of String(value||'').split(';').map(v=>v.trim()).filter(Boolean)){
+      const named=part.includes('<')||part.includes('>');
+      const match=named?/^(?:"[^"\r\n]*"|[^<>\r\n]*)<([^<>\r\n]+)>$/.exec(part):null;
+      if(named&&!match)throw Error('Use Name <email@example.com> with a semicolon between people, or complete email addresses separated by commas.');
+      for(const address of (named?[match[1]]:part.split(',')).map(v=>v.trim()).filter(Boolean)){
+        const key=address.toLowerCase();
+        if(!seen.has(key)){seen.add(key);result.push(address);}
+      }
+    }
+    return result;
+  };
   function settings(mail){
     let url;try{url=new URL(mail.gateway_url||'');}catch(error){throw Error('Enter the HTTPS sending gateway URL before enabling email.');}
     if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('Enter the HTTPS sending gateway URL without a password or query string.');
-    if(String(mail.gateway_key||'').length<32)throw Error('Paste the gateway access key from your private iPad setup file (at least 32 characters). Gmail is already configured in the sending gateway.');
+    if(String(mail.gateway_key||'').length<32)throw Error('Paste the gateway access key from your private iPad setup file (at least 32 characters). The sending account is configured in the email service.');
     return {url:url.href.replace(/\/$/,'')+'/send',key:mail.gateway_key};
   }
   function recipients(value){
@@ -79,22 +91,27 @@ const CarillonEmail=(()=>{
       const mail=api.plan()?.mail||{};
       let connection,transport;
       try{transport=settings(mail);connection='Email connection saved.'+(Number(mail.email_enabled)?'':' Email is off.');}
-      catch(error){connection='Setup required. Open Installer settings below.';}
+      catch(error){connection='Setup required. Choose Set up email to connect this iPad.';}
       const connectionStatus=document.getElementById('emailConnectionStatus');
       if(connectionStatus)connectionStatus.textContent=connection;
+      const setupButton=document.getElementById('emailOpenSetup');
+      if(setupButton){
+        (setupButton.querySelector('strong')||setupButton).textContent=transport?'Email connected':'Set up email';
+        const hint=setupButton.querySelector('span');if(hint)hint.textContent=transport?'View or change this iPad’s saved service connection.':'Connect this iPad to the sending service.';
+      }
       const state=await update(state=>({notice:state.notice,pending:state.jobs.filter(job=>job.status==='queued').length,
         uncertain:state.jobs.filter(job=>job.status==='unknown').length,failed:state.jobs.filter(job=>job.status==='failed').length,
         suppressed:state.jobs.filter(job=>job.status==='suppressed').length,
         recent:[...state.jobs].reverse().sort((a,b)=>b.createdAt-a.createdAt).slice(0,5),
         morning:state.morningStatus?.date===BellSchedule.dateKey(new Date())?state.morningStatus.detail:''}),false);
       message(state.notice+(state.pending?' '+state.pending+' pending.':'')+(state.failed?' '+state.failed+' failed.':'')+
-        (state.uncertain?' '+state.uncertain+' uncertain; check Gmail Sent Mail before resending.':'')+
+        (state.uncertain?' '+state.uncertain+' uncertain; check the sender’s Sent Mail before resending.':'')+
         (state.suppressed?' '+state.suppressed+' duplicate alerts suppressed.':'')+(state.morning?' '+state.morning:''));
       const list=document.getElementById('emailDeliveryList');
       if(list){
         list.replaceChildren();
         for(const job of state.recent){
-          let status=job.status==='sent'?'Accepted by Gmail':job.status==='unknown'?'Uncertain; check Sent Mail before sending another copy':
+          let status=job.status==='sent'?'Accepted by mail server':job.status==='unknown'?'Uncertain; check Sent Mail before sending another copy':
             job.status==='failed'?'Failed':job.status==='suppressed'?'Duplicate suppressed':'Pending';
           if(job.status==='queued')status=!Number(mail.email_enabled)?'Pending; email is off':!navigator.onLine?'Pending; iPad is offline':
             !transport||job.awaitingSilenceSettings?'Pending; check email setup':job.endpoint!==transport.url?'Pending; saved for the previous connection':
@@ -184,9 +201,9 @@ const CarillonEmail=(()=>{
           responseCode=response.status;
           const result=await response.json();
           if(response.ok&&result.id===job.id&&result.status==='sent'){
-            outcome='sent';notice='Gmail accepted the email at '+new Date().toLocaleString()+'.';
+            outcome='sent';notice='The mail server accepted the email at '+new Date().toLocaleString()+'.';
           }else if(result.id===job.id&&result.status==='unknown'){
-            outcome='unknown';notice='Gmail acceptance is uncertain. Check Sent Mail before sending another copy; automatic retry is stopped for this message.';
+            outcome='unknown';notice='Mail-server acceptance is uncertain. Check Sent Mail before sending another copy; automatic retry is stopped for this message.';
           }else if(response.status>=400&&response.status<500&&![408,425,429].includes(response.status)){
             outcome='failed';notice=result.message||'Gateway rejected this email. Check email settings.';
             authRejected=job.kind==='morning'&&[401,403].includes(response.status);
@@ -213,7 +230,7 @@ const CarillonEmail=(()=>{
             const date=job.morningDate||/:(\d{4}-\d{2}-\d{2})$/.exec(job.id)?.[1];
             if(date){
               if(outcome==='sent')state.lastMorningSent=date;
-              const detail=outcome==='sent'?'Morning report accepted by Gmail.':outcome==='unknown'?
+              const detail=outcome==='sent'?'Morning report accepted by mail server.':outcome==='unknown'?
                 'Morning report acceptance is uncertain. Check Sent Mail; automatic retry is stopped.':
                 outcome==='failed'?'Morning report was rejected (HTTP '+responseCode+'). Check email delivery settings.':'Morning report is waiting to retry. Check its delivery status.';
               if(item)item.morningDetail=detail;
@@ -228,14 +245,14 @@ const CarillonEmail=(()=>{
         await show();
       }finally{working=false;}
     }
-    async function report(morning=false){
+    async function report(morning=false,destination){
       const revision=api.emailRevision(),mail=api.plan().mail||{};
-      await enqueue(morning?'morning-test':'report',mail.morning_report_recipients||mail.test_recipient,
+      await enqueue(morning?'morning-test':'report',destination??(mail.morning_report_recipients||mail.test_recipient),
         api.plan().name+' — Westminster Chimes and Carillon Bells'+(morning?' — Morning Health Report':' — Daily Report'),await SystemReport.text(api),undefined,revision);
     }
-    async function test(){
+    async function test(destination){
       const mail=api.plan().mail||{};
-      await enqueue('test',mail.test_recipient||mail.email_recipients||mail.morning_report_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — Test Message','The Westminster Chimes and Carillon Bells email sending connection is working.');
+      await enqueue('test',destination??(mail.test_recipient||mail.email_recipients||mail.morning_report_recipients),api.plan().name+' — Westminster Chimes and Carillon Bells — Test Message','The Westminster Chimes and Carillon Bells email sending connection is working.');
     }
     async function alert(text,key=text){
       const mail=api.plan()?.mail||{};
@@ -311,7 +328,7 @@ const CarillonEmail=(()=>{
               queued:state.lastMorning===date,sent:state.lastMorningSent===date}),false);
             if(saved.job){
               status=saved.job.status;
-              detail=saved.job.morningDetail||(status==='sent'?'Morning report accepted by Gmail.':status==='unknown'?
+              detail=saved.job.morningDetail||(status==='sent'?'Morning report accepted by mail server.':status==='unknown'?
                 'Morning report acceptance is uncertain. Check Sent Mail; automatic retry is stopped.':
                 status==='failed'?'Morning report failed. Check its delivery status and correct the problem before retrying.':'Morning report queued for automatic delivery.');
               if(status==='queued'&&saved.job.endpoint&&saved.job.endpoint!==settings(mail).url){
@@ -324,7 +341,7 @@ const CarillonEmail=(()=>{
                 },true,revision);
                 status='queued';detail='Morning report is retrying its original message after authentication was rejected.';
               }
-            }else if(saved.sent){status='sent';detail='Morning report accepted by Gmail.';}
+            }else if(saved.sent){status='sent';detail='Morning report accepted by mail server.';}
             else if(saved.queued){status='orphaned';detail='A morning report was recorded as queued, but its message record is unavailable. Check Sent Mail before preparing another copy.';}
             else if(!String(mail.morning_report_recipients||'').trim()){status='missing-recipients';detail='Morning report was not queued: enter Morning report recipients and save.';}
             else{

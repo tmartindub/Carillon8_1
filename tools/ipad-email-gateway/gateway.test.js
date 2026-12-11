@@ -20,7 +20,7 @@ class Storage{
 const environment=()=>({APP_ORIGIN:'https://tmartindub.github.io',GATEWAY_KEY:'test-key-'.repeat(8),
   SMTP_PASSWORD:'test-placeholder-never-used',SMTP_HOST:'smtp.gmail.com',SMTP_PORT:'465',
   SMTP_USER:'churchesite@gmail.com',SENDER_NAME:'Westminster Chimes',ALLOWED_RECIPIENTS:'recipient@example.org;other@example.org'});
-const payload=(overrides={})=>({id:crypto.randomUUID(),kind:'report',createdAt:Date.now(),to:['recipient@example.org'],subject:'Carillon report',text:'The full report belongs in the email body.',...overrides});
+const payload=(overrides={})=>({id:crypto.randomUUID(),kind:'report',createdAt:Date.now(),to:['recipient@example.org'],subject:'Westminster Chimes and Carillon Bells report',text:'The full report belongs in the email body.',...overrides});
 function request(value,env,overrides={}){
   return new Request('https://gateway.example/send',{method:'POST',headers:{Origin:env.APP_ORIGIN,
     Authorization:'Bearer '+env.GATEWAY_KEY,'Content-Type':'application/json',...overrides.headers},body:JSON.stringify(value),...overrides});
@@ -254,4 +254,230 @@ test('incomplete or duplicated report markers safely fall back without losing te
     assert.equal(options.text,text);assert.doesNotMatch(options.html,/<table\b/);
     assert.match(options.html,/No scheduled songs today\./);
   }
+});
+
+const ownerEnvironment=()=>({...environment(),SENDER_OWNER_KEY:'owner-private-key-'.repeat(4),SENDER_STORAGE_KEY:'server-only-storage-key-'.repeat(4)});
+async function ownerSettings(env,storage,value,options={}){
+  const response=await handleEmail(new Request('https://gateway.example/sender-config',{
+    method:value===undefined?'GET':'PATCH',headers:{Origin:env.APP_ORIGIN,Authorization:'Bearer '+env.SENDER_OWNER_KEY,
+      ...(value===undefined?{}:{'Content-Type':'application/json'}),...options.headers},
+    ...(value===undefined?{}:{body:JSON.stringify(value)}),...options}),env,storage,async()=>{throw Error('Sender settings must never send email.');});
+  return {response,body:await response.json()};
+}
+
+test('owner settings are disabled without new secrets while existing delivery remains unchanged',async()=>{
+  const env=environment(),storage=new Storage();let calls=0;
+  assert.equal((await ownerSettings(env,storage)).response.status,503);
+  assert.equal((await check(payload(),{env,storage,send:async()=>{calls++;}})).response.status,200);
+  assert.equal(calls,1);assert.equal(await storage.get('sender:configuration'),undefined);
+});
+
+test('reusing a client key for owner or encrypted storage disables management without breaking existing sending',async()=>{
+  for(const configure of [env=>env.SENDER_OWNER_KEY=env.GATEWAY_KEY,env=>env.SENDER_STORAGE_KEY=env.GATEWAY_KEY,
+    env=>env.SENDER_STORAGE_KEY=env.SENDER_OWNER_KEY]){
+    const env=ownerEnvironment(),storage=new Storage();configure(env);let calls=0;
+    assert.equal((await ownerSettings(env,storage)).response.status,503);
+    assert.equal((await check(payload(),{env,storage,send:async()=>{calls++;}})).response.status,200);
+    assert.equal(calls,1);assert.equal(await storage.get('sender:configuration'),undefined);
+  }
+});
+
+test('only the separate owner key can read or change sender settings',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();
+  for(const authorization of ['Bearer '+env.GATEWAY_KEY,'Bearer wrong-key',''])
+    assert.equal((await ownerSettings(env,storage,undefined,{headers:{Authorization:authorization}})).response.status,401);
+  assert.equal((await ownerSettings(env,storage,undefined,{headers:{Origin:'https://other.example'}})).response.status,403);
+  assert.equal((await check(payload(),{env,storage,headers:{Authorization:'Bearer '+env.SENDER_OWNER_KEY}})).response.status,401);
+  const result=await ownerSettings(env,storage);
+  assert.deepEqual(result.body,{revision:0,provider:'gmail',host:'smtp.gmail.com',port:465,username:env.SMTP_USER,fromAddress:env.SMTP_USER,
+    authType:'plain',displayName:env.SENDER_NAME,passwordSaved:true,configured:true});
+  assert.doesNotMatch(JSON.stringify(result.body),new RegExp(env.SMTP_PASSWORD+'|'+env.SENDER_OWNER_KEY+'|'+env.SENDER_STORAGE_KEY));
+});
+
+test('owner PATCH preflight permits only the approved origin and documented headers',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();
+  const preflight=(method,origin=env.APP_ORIGIN)=>new Request('https://gateway.example/sender-config',{method:'OPTIONS',headers:{Origin:origin,
+    'Access-Control-Request-Method':method,'Access-Control-Request-Headers':'authorization,content-type'}});
+  const allowed=await handleEmail(preflight('PATCH'),env,storage);assert.equal(allowed.status,204);
+  assert.equal(allowed.headers.get('Access-Control-Allow-Methods'),'GET, PATCH, OPTIONS');
+  assert.equal((await handleEmail(preflight('POST'),env,storage)).status,403);
+  assert.equal((await handleEmail(preflight('PATCH','https://other.example'),env,storage)).status,403);
+  assert.equal((await ownerSettings(env,storage,undefined,{method:'DELETE'})).response.status,405);
+});
+
+test('sender overrides are encrypted, public metadata is password-free, and SMTP uses the saved Gmail account',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),original=structuredClone(env),password='abcd efgh ijkl mnop';
+  const result=await ownerSettings(env,storage,{revision:0,username:'New.Sender@example.com',displayName:'Westminster Chimes and Carillon Bells',password});
+  assert.equal(result.response.status,200);assert.equal(result.body.status,'saved');assert.equal(result.body.revision,1);
+  const record=await storage.get('sender:configuration');assert.deepEqual(Object.keys(record).sort(),['ciphertext','iv','revision']);
+  assert.equal(record.iv.length,12);assert.doesNotMatch(JSON.stringify(record),/abcdefghijklmnop|abcd efgh|new.sender@example.com/);
+  const current=await ownerSettings(env,storage);assert.equal(current.body.username,'new.sender@example.com');assert.equal(current.body.passwordSaved,true);
+  assert.ok(!('password'in current.body));assert.ok(!('password'in result.body));
+  let used;
+  assert.equal((await check(payload(),{env,storage,send:async(_message,settings)=>{used=settings;}})).response.status,200);
+  assert.equal(used.SMTP_USER,'new.sender@example.com');assert.equal(used.SMTP_PASSWORD,'abcdefghijklmnop');
+  assert.equal(used.SMTP_HOST,'smtp.gmail.com');assert.equal(used.SMTP_PORT,'465');assert.deepEqual(env,original);
+});
+
+test('blank replacement passwords retain the same account password but cannot switch accounts',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();
+  const first=await ownerSettings(env,storage,{revision:0,username:env.SMTP_USER,displayName:'Westminster Chimes and Carillon Bells',password:'  '});
+  assert.equal(first.response.status,200);
+  assert.equal((await ownerSettings(env,storage,{revision:1,username:'changed@example.com',displayName:'Changed'})).response.status,400);
+  assert.equal((await ownerSettings(env,storage)).body.revision,1);
+  let password;await check(payload(),{env,storage,send:async(_message,settings)=>password=settings.SMTP_PASSWORD});
+  assert.equal(password,env.SMTP_PASSWORD);
+});
+
+test('invalid fields, injection, arbitrary SMTP servers and oversized settings cannot change the sender',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),valid={revision:0,username:env.SMTP_USER,displayName:'Westminster Chimes and Carillon Bells'};
+  for(const value of [null,[],{...valid,revision:-1},{...valid,revision:'0'},{...valid,username:'bad'},
+    {...valid,username:'sender@example.com\r\nBcc:other@example.com'},{...valid,displayName:'Name\r\nBcc:other@example.com'},
+    {...valid,displayName:'x'.repeat(101)},{...valid,password:10},{...valid,password:'\u0000'},
+    {...valid,host:'attacker.example'},{...valid,port:587},{...valid,passwordSaved:true}])
+    assert.equal((await ownerSettings(env,storage,value)).response.status,400);
+  assert.equal((await ownerSettings(env,storage,{...valid,password:'x'.repeat(9000)})).response.status,413);
+  assert.equal(await storage.get('sender:configuration'),undefined);
+});
+
+test('concurrent owner saves use revision comparison and never overwrite another saved revision',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();
+  const values=['First','Second'].map(displayName=>({revision:0,username:env.SMTP_USER,displayName}));
+  const results=await Promise.all(values.map(value=>ownerSettings(env,storage,value)));
+  assert.deepEqual(results.map(result=>result.response.status).sort(),[200,409]);
+  assert.equal(results.find(result=>result.response.status===409).body.status,'conflict');
+  const current=await ownerSettings(env,storage);assert.equal(current.body.revision,1);
+  assert.equal(current.body.displayName,results.find(result=>result.response.status===200).body.displayName);
+});
+
+test('failed sender storage commits retain the previous configuration',async()=>{
+  class FailedStorage extends Storage{rejectSender=false;async put(key,value){if(this.rejectSender&&key==='sender:configuration')throw Error('Quota');return super.put(key,value);}}
+  const env=ownerEnvironment(),storage=new FailedStorage();
+  assert.equal((await ownerSettings(env,storage,{revision:0,username:env.SMTP_USER,displayName:'Previous'})).response.status,200);
+  const before=await storage.get('sender:configuration');storage.rejectSender=true;
+  assert.equal((await ownerSettings(env,storage,{revision:1,username:env.SMTP_USER,displayName:'Rejected'})).response.status,503);
+  assert.deepEqual(await storage.get('sender:configuration'),before);
+  assert.equal((await ownerSettings(env,storage)).body.displayName,'Previous');
+});
+
+test('corrupt saved configuration fails closed rather than silently returning to the original sender',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();let calls=0;
+  await ownerSettings(env,storage,{revision:0,username:env.SMTP_USER,displayName:'Saved'});
+  const record=await storage.get('sender:configuration');record.ciphertext[0]^=1;await storage.put('sender:configuration',record);
+  assert.equal((await ownerSettings(env,storage)).response.status,503);
+  assert.equal((await check(payload(),{env,storage,send:async()=>{calls++;}})).response.status,503);assert.equal(calls,0);
+});
+
+test('credential replacement for the same sender safely retries the original message ID',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),value=payload();let calls=0;
+  const send=async(message,settings)=>{calls++;assert.equal(message.id,value.id);if(calls===1){const error=Error('Not authenticated');error.deliveryStatus='retry';throw error;}assert.equal(settings.SMTP_PASSWORD,'replacement-password');};
+  assert.equal((await check(value,{env,storage,send})).body.status,'retry');
+  await ownerSettings(env,storage,{revision:0,username:env.SMTP_USER,displayName:'Westminster Chimes and Carillon Bells',password:'replacement-password'});
+  assert.equal((await check(value,{env,storage,send})).body.status,'sent');assert.equal(calls,2);
+});
+
+test('a different sender cannot retarget retry records, including legacy records without an identity',async()=>{
+  for(const legacy of [false,true]){
+    const env=ownerEnvironment(),storage=new Storage(),value=payload();let calls=0;
+    const send=async()=>{calls++;const error=Error('Unavailable');error.deliveryStatus='retry';throw error;};
+    await check(value,{env,storage,send});
+    if(legacy){const record=await storage.get('message:'+value.id);delete record.senderIdentity;await storage.put('message:'+value.id,record);}
+    await ownerSettings(env,storage,{revision:0,username:'new@example.com',displayName:'New sender',password:'new-account-password'});
+    const held=await check(value,{env,storage,send});assert.equal(held.response.status,409);assert.equal(held.body.status,'failed');
+    assert.match(held.body.message,/previous sending account/);assert.equal(calls,1);
+    assert.equal((await storage.get('message:'+value.id)).status,'retry');
+  }
+});
+
+test('changing the sender does not resend accepted or uncertain message IDs',async()=>{
+  for(const status of ['sent','unknown']){
+    const env=ownerEnvironment(),storage=new Storage(),value=payload();let calls=0;
+    const send=async()=>{calls++;if(status==='unknown')throw Error('Unknown acceptance');};
+    assert.equal((await check(value,{env,storage,send})).body.status,status);
+    await ownerSettings(env,storage,{revision:0,username:'new@example.com',displayName:'New sender',password:'new-account-password'});
+    assert.equal((await check(value,{env,storage,send})).body.status,status);assert.equal(calls,1);
+  }
+});
+
+test('an in-flight send keeps its captured sender while an owner change affects later new messages',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),value=payload();let release,started,firstIdentity;
+  const gate=new Promise(resolve=>release=resolve),hasStarted=new Promise(resolve=>started=resolve);
+  const pending=check(value,{env,storage,send:async(_message,settings)=>{firstIdentity=settings.SMTP_USER;started();await gate;}});
+  await hasStarted;await ownerSettings(env,storage,{revision:0,username:'new@example.com',displayName:'New sender',password:'new-account-password'});
+  release();assert.equal((await pending).body.status,'sent');assert.equal(firstIdentity,env.SMTP_USER);
+  assert.deepEqual(JSON.parse((await storage.get('message:'+value.id)).senderIdentity),['smtp.gmail.com',465,env.SMTP_USER.toLowerCase(),env.SMTP_USER.toLowerCase()]);
+  let laterIdentity;await check(payload(),{env,storage,send:async(_message,settings)=>laterIdentity=settings.SMTP_USER});
+  assert.equal(laterIdentity,'new@example.com');
+});
+
+test('Other SMTP supports a non-email username, exact password bytes and a separate From address over implicit TLS',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),password='  opaque pass\tword  ';
+  const saved=await ownerSettings(env,storage,{revision:0,provider:'smtp',host:'mail.example.com',port:465,username:'ApiKey-CaseSensitive',
+    fromAddress:'Sender@example.com',authType:'login',displayName:'Westminster Chimes and Carillon Bells',password});
+  assert.equal(saved.response.status,200);assert.equal(saved.body.provider,'smtp');assert.equal(saved.body.fromAddress,'sender@example.com');
+  const metadata=await ownerSettings(env,storage);assert.equal(metadata.body.configured,true);assert.equal(metadata.body.authType,'login');
+  let settings;await check(payload(),{env,storage,send:async(_message,effective)=>settings=effective});
+  let connection,composition;
+  await sendGmail(payload(),settings,{LogLevel:{NONE:4},WorkerMailer:{connect:async options=>{
+    connection=options;return {send:async options=>composition=options,close:async()=>{}};
+  }}});
+  assert.equal(connection.host,'mail.example.com');assert.equal(connection.port,465);assert.equal(connection.secure,true);assert.equal(connection.startTls,false);
+  assert.equal(connection.authType,'login');assert.equal(connection.credentials.username,'ApiKey-CaseSensitive');assert.equal(connection.credentials.password,password);
+  assert.equal(composition.from.email,'sender@example.com');assert.ok(!('password'in metadata.body));
+  const retained=await ownerSettings(env,storage,{revision:1,username:'ApiKey-CaseSensitive',displayName:'Retained',password:''});
+  assert.equal(retained.response.status,200);assert.equal(retained.body.provider,'smtp');assert.equal(retained.body.host,'mail.example.com');
+  await check(payload(),{env,storage,send:async(_message,effective)=>assert.equal(effective.SMTP_PASSWORD,password)});
+});
+
+test('Other SMTP rejects private or malformed hosts, all non-465 ports, and OAuth authentication',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),valid={revision:0,provider:'smtp',host:'mail.example.com',port:465,username:'apikey',
+    fromAddress:'sender@example.com',authType:'plain',displayName:'Example sender',password:'opaque-password'};
+  for(const host of ['localhost','localhost.example.com','127.0.0.1','10.0.0.1','169.254.169.254','[::1]','::1','2130706433','0x7f000001',
+    'mail.local','mail.internal','mail.lan','mail.home.arpa','mail.test','mail.invalid','mail.onion','smtp://mail.example.com',
+    'mail.example.com:465','user@mail.example.com','mail.example.com/path','mail.example.com\r\nOther','mail..example.com','-bad.example.com'])
+    assert.equal((await ownerSettings(env,storage,{...valid,host})).response.status,400,host);
+  for(const port of [25,80,443,587,2525,'465',0])assert.equal((await ownerSettings(env,storage,{...valid,port})).response.status,400,String(port));
+  for(const fields of [{authType:'xoauth2'},{provider:'outlook'},{username:'apikey\nOther'},{fromAddress:'bad'},
+    {fromAddress:'sender@example.com\r\nBcc:other@example.com'},{provider:'gmail',host:'mail.example.com',username:'sender@example.com'}])
+    assert.equal((await ownerSettings(env,storage,{...valid,...fields})).response.status,400);
+  assert.equal(await storage.get('sender:configuration'),undefined);
+});
+
+test('changing the SMTP host or case-sensitive username requires a replacement password',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();
+  const base={revision:0,provider:'smtp',host:'mail.example.com',username:'Account',fromAddress:'sender@example.com',displayName:'Sender',password:' secret '};
+  assert.equal((await ownerSettings(env,storage,base)).response.status,200);
+  for(const fields of [{host:'other.example.com'},{username:'account'}])
+    assert.equal((await ownerSettings(env,storage,{...base,...fields,revision:1,password:''})).response.status,400);
+  assert.equal((await ownerSettings(env,storage)).body.revision,1);
+  const gmailEnv=ownerEnvironment(),gmailStorage=new Storage();
+  assert.equal((await ownerSettings(gmailEnv,gmailStorage,{...base,password:''})).response.status,400);
+  assert.equal(await gmailStorage.get('sender:configuration'),undefined);
+});
+
+test('SMTP server or From-address changes hold an existing retry even when the username stays the same',async()=>{
+  for(const changed of [{host:'other.example.com',password:'replacement'},{fromAddress:'alias@example.com'}]){
+    const env=ownerEnvironment(),storage=new Storage();
+    const base={revision:0,provider:'smtp',host:'mail.example.com',username:'Account',fromAddress:'sender@example.com',displayName:'Sender',password:'secret'};
+    await ownerSettings(env,storage,base);const value=payload();let calls=0;
+    const send=async()=>{calls++;const error=Error('Unavailable');error.deliveryStatus='retry';throw error;};
+    await check(value,{env,storage,send});
+    assert.equal((await ownerSettings(env,storage,{revision:1,username:'Account',displayName:'Sender',...changed})).response.status,200);
+    const held=await check(value,{env,storage,send});assert.equal(held.response.status,409);assert.equal(held.body.status,'failed');assert.equal(calls,1);
+  }
+});
+
+test('old encrypted Gmail settings and username-only reservation identities remain compatible',async()=>{
+  const env=ownerEnvironment(),storage=new Storage(),username='legacy.sender@example.com',iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',new TextEncoder().encode(env.SENDER_STORAGE_KEY)),{name:'AES-GCM'},false,['encrypt']);
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Westminster Chimes and Carillon Bells sender 1')},key,
+    new TextEncoder().encode(JSON.stringify({username,displayName:'Previous saved sender',password:'legacy-password'})));
+  await storage.put('sender:configuration',{revision:1,iv:Array.from(iv),ciphertext:Array.from(new Uint8Array(ciphertext))});
+  const metadata=await ownerSettings(env,storage);assert.equal(metadata.body.provider,'gmail');assert.equal(metadata.body.host,'smtp.gmail.com');
+  assert.equal(metadata.body.fromAddress,username);assert.equal(metadata.body.authType,'plain');assert.equal(metadata.body.configured,true);
+  const value=payload();let calls=0;
+  const send=async()=>{calls++;if(calls===1){const error=Error('Not authenticated');error.deliveryStatus='retry';throw error;}};
+  await check(value,{env,storage,send});const record=await storage.get('message:'+value.id);record.senderIdentity=username;await storage.put('message:'+value.id,record);
+  await ownerSettings(env,storage,{revision:1,username,displayName:'Updated saved sender',password:'replacement'});
+  assert.equal((await check(value,{env,storage,send})).body.status,'sent');assert.equal(calls,2);
 });

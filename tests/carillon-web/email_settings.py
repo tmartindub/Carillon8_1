@@ -62,7 +62,7 @@ with sync_playwright() as pw:
             from:'2020-01-01',to:'2099-12-31',days:Array(7).fill(true),times:['12:00:00'],repeats:1};
           await new Promise((resolve,reject)=>{
             const tx=db.transaction('profile','readwrite');
-            tx.objectStore('profile').put({revision:1,plan:{name:'Email settings fixture',logging:false,playlistVersion:1,songs:[song],rules:[],windows:[]}},'current');
+            tx.objectStore('profile').put({revision:1,plan:{name:'Email settings fixture',logging:false,playlistVersion:1,songs:[song],rules:[],windows:[],mail:{email_enabled:1,test_recipient:'operator@example.org',morning_report_recipients:'',morning_time:''}}},'current');
             tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
           });db.close();
         }""")
@@ -72,7 +72,6 @@ with sync_playwright() as pw:
 
         def reports():
             page.locator('nav [data-panel="reportsPanel"]').tap()
-            page.locator("#emailMoreOptions").evaluate("e=>e.open=true")
 
         def error_visible(text):
             note = page.locator("#toolsMessage")
@@ -93,18 +92,13 @@ with sync_playwright() as pw:
         expect(page.locator("#gateway_url")).to_be_hidden()
         expect(page.locator("#gateway_key")).to_be_hidden()
         expect(page.locator("#email_enabled")).to_be_visible()
-        page.locator("#emailConnectionSetup > summary").tap()
-        expect(page.get_by_text("Paste the gateway access key from your private iPad email setup file. The Gmail app password is already configured in the sending gateway.", exact=True)).to_be_visible()
+        page.locator("#emailOpenSetup").tap()
         page.fill("#gateway_url", gateway)
         page.fill("#gateway_key", wrong_key)
-        page.fill("#test_recipient", "operator@example.org")
-        page.fill("#morning_report_recipients", "")
-        page.fill("#morning_time", "")
-        page.check("#email_enabled")
         page.locator("#saveAdmin").tap()
         error_visible("at least 32 characters")
         expect(page.locator("#toolsMessage")).to_contain_text("private iPad setup file")
-        expect(page.locator("#toolsMessage")).to_contain_text("Gmail is already configured")
+        expect(page.locator("#toolsMessage")).to_contain_text("The sending account is configured")
         expect(page.locator("#gateway_key")).to_have_value(wrong_key)
         page.locator("#closePanel").tap()
         pending_only()
@@ -136,14 +130,15 @@ with sync_playwright() as pw:
         assert gateway not in str(saved["administration"])
 
         # Invalid recipients retain the edit and expose the error in either save path.
-        page.fill("#test_recipient", "invalid-recipient")
+        page.locator("#emailOpenRecipients").tap()
+        page.fill("#email_recipients", "invalid-recipient")
         page.locator("#saveAdmin").tap()
-        error_visible("complete email addresses")
+        error_visible("complete recipient email addresses")
         page.locator("#closePanel").tap()
         pending_only()
         page.locator("#saveAndClose").tap()
-        error_visible("complete email addresses")
-        expect(page.locator("#test_recipient")).to_have_value("invalid-recipient")
+        error_visible("complete recipient email addresses")
+        expect(page.locator("#email_recipients")).to_have_value("invalid-recipient")
         page.locator("#keepEditing").tap()
         expect(page.locator("#adminFooter")).to_be_visible()
         page.locator("#closePanel").tap()
@@ -154,7 +149,7 @@ with sync_playwright() as pw:
         expect(page.locator("#test_recipient")).to_have_value("operator@example.org")
 
         # A database revision conflict must be visible, preserve the key, and allow discard.
-        page.locator("#emailConnectionSetup > summary").tap()
+        page.locator("#emailOpenSetup").tap()
         page.fill("#gateway_key", valid_key + "-pending")
         page.evaluate("""async()=>{
           const db=await ChurchStore.open(ChurchStore.original);
@@ -179,7 +174,7 @@ with sync_playwright() as pw:
         expect(page.locator("#gateway_key")).to_have_value(valid_key)
 
         # Exercise a real save rejection from IndexedDB, then leave without hidden errors.
-        page.locator("#emailConnectionSetup > summary").tap()
+        page.locator("#emailOpenSetup").tap()
         page.fill("#gateway_key", valid_key + "-storage-test")
         page.evaluate("""()=>{
           const original=IDBDatabase.prototype.transaction;
