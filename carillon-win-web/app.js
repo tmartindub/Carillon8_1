@@ -8,6 +8,7 @@
   let silencePeriods=[],appliedSilence='',silenceSignature=null,silenceNoticePending=false,silenceRetryAfter=0;
   let previous=Date.now(), previousTick=performance.now(), lastSecond='',initializing=true;
   let backgroundSinceTick=document.hidden;
+  let scheduleViewRows=[];
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
   const observations = new Map();
   let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
@@ -134,6 +135,7 @@
     const clock=now.toLocaleDateString(undefined,{weekday:'long',month:'numeric',day:'numeric',year:'numeric'})+'  '+now.toLocaleTimeString();if(clock===lastSecond)return;lastSecond=clock;$('clock').textContent=clock;
     if(!plan)return;
     operatorTools.draw();
+    if(!$('overlay').hidden&&!$('schedulePanel').hidden)rebuildViewOnly(now,scheduleViewRows);
     $('silence').textContent=S.silence(plan,now)||'No active silence';
     const next=armed?events[cursor]:events.find(e=>e.at>=now.getTime());
     $('next').textContent=armed?(next?next.time+' · '+title(next.song.path):'No more bells today'):'Schedule paused';
@@ -599,12 +601,17 @@
     $('overlay').hidden=false;operatorTools.open(panel);controls();(tab||$('closePanel')).focus();
   }
   function rebuildViewOnly(now=new Date(),today=S.dailyEvents(plan,now,true)){
-    $('today').replaceChildren(...(today.length?today.map(event=>{
+    scheduleViewRows=today;
+    const remaining=$('scheduleView').value==='remaining';
+    const rows=remaining?today.filter(event=>event.kind==='silence'?event.endAt>now.getTime():event.at>=now.getTime()):today;
+    $('scheduleViewNote').textContent=remaining?'Upcoming songs and active or upcoming silence periods.':'All scheduled songs and silence periods for today.';
+    $('today').replaceChildren(...(rows.length?rows.map(event=>{
       if(event.kind!=='silence')return event.time+' · '+title(event.song.path);
       const continuation=[event.continuesBefore?'continues from yesterday':'',event.continuesAfter?'continues tomorrow':''].filter(Boolean).join('; ');
       return event.time+' – '+event.endTime+' · Silence: '+event.label+(continuation?' ('+continuation+')':'');
-    }):['No scheduled songs or silence periods today.']).map(item));
+    }):[remaining?'No remaining songs or silence periods today.':'No scheduled songs or silence periods today.']).map(item));
   }
+  $('scheduleView').onchange=()=>rebuildViewOnly(new Date(),scheduleViewRows);
   document.querySelectorAll('[data-panel]').forEach(btn=>btn.onclick=()=>{if(plan)openPanel(btn);});
   $('closePanel').onclick=closePanel;
   $('overlay').onclick=e=>{if(e.target===$('overlay'))closePanel();};

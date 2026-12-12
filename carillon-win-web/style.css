@@ -197,12 +197,18 @@ h2 {
   border-radius:.8rem;
   padding:.65rem .8rem;
 }
-.cards section {
+.cards>section {
   display:grid;
   min-width:0;
-  align-content:start;
-  gap:.25rem;
+  align-content:center;
+  gap:.1rem;
+  padding:.28rem .5rem;
+  line-height:1.15;
 }
+.cards>section:first-child {grid-template-columns:max-content minmax(0,1fr);align-items:baseline;column-gap:.45rem;}
+.cards>section>small {margin:0;font-size:.7rem;letter-spacing:0;}
+.lastPlayback small {margin:0;}
+.cards>section:first-child .lastPlayback {grid-column:1/-1;}
 .lastPlayback {
   display:flex;
   align-items:baseline;
@@ -621,14 +627,22 @@ body.carillonBlackout {
   -webkit-tap-highlight-color:transparent;
   touch-action:none;
 }
-/* Keep the iPad workspace inside the screen; lists and editor fields scroll. */
-#pageHeader {padding:.5rem .85rem;background:var(--surface);border-bottom:1px solid var(--line);}
-.headerDetails {display:flex;align-items:baseline;flex-wrap:wrap;column-gap:1.2rem;row-gap:.2rem;margin-top:.3rem;}
-#pageHeader #heading,#pageHeader #clock {margin:0;font-size:clamp(12px,.92rem,18px);}
-#pageHeader .topActions {display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:45%;}
+/* Keep the Windows workspace inside the screen; lists and editor fields scroll. */
+#pageHeader {display:block;padding:.3rem .65rem;background:var(--surface);border-bottom:1px solid var(--line);}
+.headerTop {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;min-width:0;}
+#pageHeader h1 {flex:1 1 auto;min-width:0;font-size:clamp(20px,2vw,28px);}
+#pageHeader .menubar {height:auto;padding:0;flex:0 0 2.5rem;background:transparent;align-self:stretch;display:flex;align-items:center;}
+#pageHeader .menubar summary {padding:.35rem .2rem;}
+#pageHeader .menubar details[open] {position:absolute;top:0;left:0;padding:0 .3rem;background:var(--surface);box-shadow:0 3px 9px #15354f30;}
+#pageHeader .menubar details[open] button {width:9rem;margin:0;}
+.headerDetails {display:flex;align-items:baseline;flex-wrap:wrap;column-gap:1.2rem;row-gap:.15rem;margin-top:.15rem;}
+#pageHeader #heading,#pageHeader #clock,#pageHeader #uptime {margin:0;font-size:clamp(12px,.85rem,18px);}
+#pageHeader .topActions {display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:none;margin-left:auto;gap:.35rem;}
+#pageHeader .topActions button {padding:.3em .55em;}
+#pageHeader .topActions .toggle {margin:0;}
 @media (min-width:711px) {
   .cards {grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr);}
-  #operator {height:100dvh;display:grid;grid-template-rows:22px 26px auto minmax(0,1fr);}
+  #operator {height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);}
   .layout {height:100%;min-height:0;}
   main {height:100%;min-height:0;grid-template-rows:auto minmax(0,1fr) auto auto;gap:.4rem;padding:.4rem .6rem;}
   aside {display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;padding:.4rem;}
@@ -734,3 +748,13 @@ body.carillonBlackout {
   .silenceTimes {grid-template-columns:1fr;}
   .silenceDays>div {grid-template-columns:repeat(4,minmax(0,1fr));}
 }
+
+/* Reserve the desktop sidebar bottom for the floating language selector. */
+@media (min-width:711px) {
+  aside {padding-bottom:74px;}
+  .gtranslate_wrapper #gt_float_wrapper {left:.6rem!important;right:auto!important;bottom:.4rem!important;max-width:calc(clamp(142px,12.4vw,198px) - 1.2rem);}
+  .gtranslate_wrapper .gt_float_switcher {max-width:100%;font-size:14px;}
+}
+
+/* Keep the floating language selector beneath modal dialogs. */
+.gtranslate_wrapper #gt_float_wrapper {z-index:4!important;}
