@@ -52,7 +52,7 @@ async function photo(p,file){if(!screenshots)return;await fs.mkdir(screenshots,{
     const registrations=await win.evaluate(async()=>({scopes:(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope),caches:await caches.keys()}));
     assert(registrations.scopes.includes(base+'/carillon-web/'));assert(registrations.scopes.includes(base+'/carillon-win-web/'));
     assert(registrations.caches.some(k=>k.startsWith('carillon-church-web:'+base+'/carillon-web/:')));
-    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:1'));
+    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:2'));
     const manifest=await win.evaluate(async()=>await(await fetch('manifest.webmanifest')).json());assert.equal(manifest.id,'./');assert.equal(manifest.scope,'./');assert.match(manifest.name,/Windows web edition/);
     await photo(win,'main-desktop.png');await win.locator('nav [data-panel="reportsPanel"]').click();await photo(win,'email-desktop.png');await win.locator('#closePanel').click();
     // Play/pause/stop uses a real decoded bundled chime, muted at browser level.
@@ -64,9 +64,9 @@ async function photo(p,file){if(!screenshots)return;await fs.mkdir(screenshots,{
     await context.setOffline(true);await win.evaluate(()=>advanceIsolation(2175));await win.waitForFunction(()=>!document.getElementById('player').paused&&document.getElementById('player').currentTime>0);
     const scheduled=await win.evaluate(async()=>{const db=await ChurchStore.open(ChurchStore.original),keys=await new Promise(ok=>{const r=db.transaction('played').objectStore('played').getAllKeys();r.onsuccess=()=>ok(r.result);});db.close();return keys;});assert(scheduled.some(k=>k!=='fixture-win'));
     assert.equal(await win.locator('#arm').isChecked(),true);await win.locator('#blackoutScreen').click();assert.equal(await win.locator('#blackoutScreen').isVisible(),false);
-    // Preserve the existing visibility safety rule; this does not claim hidden-tab automation.
+    // Windows keeps its schedule armed in the background; explicit stop still works.
     await win.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
-    assert.equal(await win.locator('#arm').isChecked(),false);assert.equal(await win.locator('#player').evaluate(e=>e.paused),true);assert.match(await win.locator('#state').textContent(),/Page left the foreground/);
+    assert.equal(await win.locator('#arm').isChecked(),true);await win.locator('#arm').uncheck();assert.equal(await win.locator('#player').evaluate(e=>e.paused),true);
     await win.reload();await ready(win);assert.equal(await win.locator('#heading').textContent(),'Windows isolation sample');
     const retained=await snapshot(win,'win');assert(retained.profile.some(([key,value])=>Array.isArray(key)&&key[0]==='audio'&&value.sha256));
     // SQLite round-trip and a new imported profile must retain the Windows namespace.
@@ -77,6 +77,6 @@ async function photo(p,file){if(!screenshots)return;await fs.mkdir(screenshots,{
     const databases=await win.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name));assert(databases.includes(names.ipad.catalog)&&databases.includes(names.win.catalog));
     assert(!blocked.some(url=>/\/send(?:\?|$)|\/sender-config(?:\?|$)/.test(url)),'Email transport was unexpectedly attempted');assert.deepEqual(errors,[]);await context.close();
     assert.deepEqual(await sourceHashes(),before,'Existing iPad source bytes changed');
-    console.log('PASS same-origin Windows/iPad storage, audio, history, connection and resume isolation; independent scoped offline caches; Windows SQLite import/restart; real muted playback and scheduled blackout; visibility-stop preserved; bilingual sorted selector; iPad source bytes unchanged.');
+    console.log('PASS same-origin Windows/iPad storage, audio, history, connection and resume isolation; independent scoped offline caches; Windows SQLite import/restart; real muted playback and scheduled blackout; background arm retained and explicit stop verified; bilingual sorted selector; iPad source bytes unchanged.');
   }finally{await browser.close();await new Promise(ok=>server.close(ok));}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

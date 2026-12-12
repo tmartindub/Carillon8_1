@@ -156,7 +156,7 @@ const CarillonEmail=(()=>{
       return queued===true;
     }
     async function flush(){
-      if(working||document.hidden||!navigator.onLine||!api.plan())return;
+      if(working||!navigator.onLine||!api.plan())return;
       const revision=api.emailRevision(),mail=api.plan().mail||{};
       if(!Number(mail.email_enabled))return;
       let transport;try{transport=settings(mail);}catch(error){message(error.message);return;}
@@ -310,7 +310,7 @@ const CarillonEmail=(()=>{
     }
     async function tick(now=new Date()){
       const elapsed=performance.now();
-      if(!api.emailEnabled()||document.hidden||!api.plan()||elapsed-lastTick<15000)return;
+      if(!api.emailEnabled()||!api.plan()||elapsed-lastTick<15000)return;
       lastTick=elapsed;
       const date=BellSchedule.dateKey(now);
       let status='waiting',detail='',diagnosticNotice;

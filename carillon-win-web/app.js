@@ -4,9 +4,10 @@
   const S = BellSchedule, player=$('player'), starter='@starter';
   let db, plan, revision=0, media=new Map(), ambiguous=new Set(), activeUrl='';
   let conflictingPaths=new Set();
-  let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0;
+  let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0, todayEventCount=0;
   let silencePeriods=[],appliedSilence='',silenceSignature=null,silenceNoticePending=false,silenceRetryAfter=0;
   let previous=Date.now(), previousTick=performance.now(), lastSecond='',initializing=true;
+  let backgroundSinceTick=document.hidden;
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
   const observations = new Map();
   let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
@@ -119,9 +120,11 @@
       tx.onabort=()=>{status('Activity log could not be saved. Check available browser storage.');resolve(false);};
     });
   }
-  function rebuild(now=new Date(),earliest=now.getTime()){
+  function rebuild(now=new Date(),earliest=now.getTime(),carry=[]){
     const today=plan?S.dailyEvents(plan,now,true):[];
     day=S.dateKey(now);events=today.filter(event=>event.kind!=='silence');
+    todayEventCount=events.length;
+    if(carry.length)events=carry.concat(events);
     silencePeriods=today.filter(event=>event.kind==='silence');
     cursor=events.findIndex(e=>e.at>=earliest);if(cursor<0)cursor=events.length;
     rebuildViewOnly(now,today);
@@ -134,7 +137,7 @@
     $('silence').textContent=S.silence(plan,now)||'No active silence';
     const next=armed?events[cursor]:events.find(e=>e.at>=now.getTime());
     $('next').textContent=armed?(next?next.time+' · '+title(next.song.path):'No more bells today'):'Schedule paused';
-    $('count').textContent=events.length+' today / '+(armed?Math.max(0,events.length-cursor):0)+' queued';
+    $('count').textContent=todayEventCount+' today / '+(armed?Math.max(0,events.length-cursor):0)+' queued';
     const up=Math.max(0,Math.floor((Date.now()-openedAt)/1000));
     $('uptime').textContent='Uptime '+[Math.floor(up/3600),Math.floor(up/60)%60,up%60].map(n=>String(n).padStart(2,'0')).join(':');
   }
@@ -445,11 +448,16 @@
     const lastWall=previous;previous=now.getTime();previousTick=mono;
     if(!plan){refresh(now);return;}
     if(day!==S.dateKey(now)){trimPlayed(now);if(!checkMode)prepareManual();}
-    const discontinuity=gap>10000||Math.abs(jump)>2000||gap<0;
+    // Chromium can batch hidden-page timers roughly once a minute. Retain the
+    // pending schedule through a bounded delay, but never replay a long outage.
+    const backgroundDelay=document.hidden||backgroundSinceTick;
+    backgroundSinceTick=document.hidden;
+    const discontinuity=gap>(backgroundDelay?90000:10000)||Math.abs(jump)>2000||gap<0;
     if(day!==S.dateKey(now)||discontinuity){
       // On an ordinary midnight tick keep bells due since the preceding tick.
       // On resume or a clock change skip elapsed events, as in v9.
-      rebuild(now,discontinuity?now.getTime():lastWall+1);
+      const carry=discontinuity?[]:events.slice(cursor).filter(event=>event.at>lastWall&&event.at<=now.getTime());
+      rebuild(now,discontinuity?now.getTime():lastWall+1,carry);
       if(armed&&checkMode&&discontinuity){
         gapCount++;
         const tx=db.transaction('profile','readwrite'),store=tx.objectStore('profile'),current=store.get('current');
@@ -475,7 +483,7 @@
       player.pause();busy=false;repeats=0;$('playerTitle').textContent='Stopped for silence: '+activeSong;
       history('Stopped '+activeSong+' during silence: '+silence);controls();
     }
-    if(!checkMode&&!document.hidden&&!silenceNoticePending&&mono>=silenceRetryAfter){
+    if(!checkMode&&!silenceNoticePending&&mono>=silenceRetryAfter){
       const active=silencePeriods.filter(period=>period.at<=now.getTime()&&now.getTime()<period.endAt);
       const observation={reasons:silence?[silence]:[],key:JSON.stringify(active.map(period=>period.key).sort()),
         until:active.reduce((end,period)=>Math.max(end,period.endAt),0),at:now.getTime()};
@@ -552,10 +560,10 @@
     if(e.key==='Tab')e.preventDefault();
   };
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden)return;
-    endBlackout(false);
-    if(armed||busy){stop('Page left the foreground. Enable the schedule to resume.');history('Stopped when page was hidden');if(!checkMode)operatorApi.email.alert('The Windows web page left the foreground. Bells stopped; enable the schedule to resume.','foreground');}
+    if(document.hidden){backgroundSinceTick=true;endBlackout(false);}
+    else tick();
   });
+  window.addEventListener('pageshow',tick);
   function applyTheme(name){
     const list=$('theme');
     list.value=name||'Porcelain Blue';
