@@ -1,13 +1,13 @@
 'use strict';
 var base = self.registration.scope;
 var prefix = 'carillon-windows-web:' + base + ':';
-var name = prefix + '5';
+var name = prefix + '6';
 var page = new URL('index.html', base).href;
 var chime = new URL('test-chime.mp3', base).href;
 var manifest = new URL('manifest.webmanifest', base).href;
 var script = new URL('app.js', base).href;
 var css = new URL('style.css', base).href;
-var files = [page, chime, manifest, script, css].concat(['assets/translation-selector.js','schedule.js','overnight.js','icon-192.png','overnight.html','playlist.html','database.html','library-store.js','database.js','schema.sql','sql-asm.js','clock-face.webp','clock.js','calendar.js','operator-tools.js','report.js','email.js','administration.js','system.html','administration.html','v9-editor.js','song-scroll.js','songs.html','music-relink.js'].map(function(file){return new URL(file,base).href;}));
+var files = [page, chime, manifest, script, css].concat(['workspace-layout.css','email-layout.css','settings-layout.css','assets/translation-selector.js','schedule.js','overnight.js','icon-192.png','overnight.html','playlist.html','database.html','library-store.js','database.js','schema.sql','sql-asm.js','clock-face.webp','clock.js','calendar.js','operator-tools.js','report.js','email.js','administration.js','system.html','administration.html','v9-editor.js','song-scroll.js','songs.html','music-relink.js'].map(function(file){return new URL(file,base).href;}));
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(name).then(function(cache){
     return cache.addAll(files.map(function(url){return new Request(url,{cache:"reload"});}));

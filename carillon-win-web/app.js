@@ -215,7 +215,7 @@
     }
     if(!list.length)fragment.append(item($('search').value?'No matching songs.':'Use Add files to choose songs.'));
     $('songGroups').replaceChildren(fragment);
-    $('libraryCount').textContent=plan.songs.length+(plan.songs.length===1?' song':' songs');
+    $('libraryCount').textContent='('+plan.songs.length+(plan.songs.length===1?' song':' songs')+')';
   }
   function render(){
     if(checkMode){

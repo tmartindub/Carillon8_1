@@ -1,0 +1,35 @@
+/* Windows workspace: shared dialog frame and song-editing controls. */
+.songsHeading {display:flex;align-items:baseline;flex-wrap:wrap;gap:.45rem;}
+.songCount {font:400 1rem var(--body-font,Bahnschrift,"Segoe UI",Arial,sans-serif);white-space:nowrap;}
+.songActions {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem;flex:none;padding-top:.35rem;}
+.songActions .pager,.songActions .editActions {margin:0;flex:none;gap:.4rem;}
+.songActions .editActions {justify-content:flex-start;max-width:100%;min-width:0;flex-wrap:wrap;}
+.songActions button {min-height:32px;}
+.editor {gap:.65rem;}
+.editor #selectedTitle {margin-top:.35rem;line-height:1.35;overflow-wrap:anywhere;}
+#fields {gap:clamp(.75rem,1.5vh,1.05rem);padding:.55rem 0 .75rem;}
+#fields .week {margin-top:.4rem;}
+#fields .week label {gap:.4rem;}
+#fields .pair input {margin-top:.4rem;}
+#fields input {min-height:34px;}
+#fields .timeGrid {gap:.45rem .5rem;margin-top:.4rem;}
+
+/* Keep dialog headings and action buttons visible; long content scrolls inside. */
+#overlay {padding:.5rem;}
+#overlay>.dialog {display:flex;flex-direction:column;gap:.45rem;max-height:calc(100dvh - 1rem);overflow:hidden;}
+#overlay>.dialog>h2,#adminTabs,#adminFooter,#pendingClose,#gridNav,#toolsMessage,#adminPaused {flex:none;}
+#overlay>.dialog>h2 {margin:0;}
+#overlay>.dialog>section:not([hidden]) {flex:1 1 auto;min-height:0;overflow:auto;margin:0;}
+#overlay>.adminWindow [role=tabpanel] {min-height:0;padding:.65rem;}
+#overlay>.adminWindow #adminTabs {margin:0;}
+#overlay #adminFooter {gap:.6rem;margin-top:.2rem;padding-top:.35rem;}
+#overlay #adminFooter button,#overlay #pendingClose button {margin:0;}
+#pendingChanges {min-width:0;overflow-wrap:anywhere;}
+#pendingClose {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;}
+#pendingClose p {flex:1 1 18rem;margin:.25rem 0;}
+#toolsMessage,#adminPaused {margin:.2rem 0;}
+@media(max-width:800px) {
+  .songActions {gap:.5rem;}
+  .songActions .editActions {gap:.25rem;}
+  #overlay>.dialog {padding:.65rem;}
+}
