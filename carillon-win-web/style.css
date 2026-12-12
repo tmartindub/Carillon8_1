@@ -759,6 +759,14 @@ body.carillonBlackout {
   .silenceDays>div {grid-template-columns:repeat(4,minmax(0,1fr));}
 }
 
+/* Fullscreen lowers the editor content by 3cm; fields keep their own scroll area. */
+@media (display-mode:fullscreen) and (min-width:711px) {
+  .editor {padding-top:calc(.4rem + 3cm);}
+}
+@media (min-width:711px) {
+  html:fullscreen .editor {padding-top:calc(.4rem + 3cm);}
+}
+
 /* Reserve the desktop sidebar bottom for the floating language selector. */
 @media (min-width:711px) {
   aside {padding-bottom:74px;}

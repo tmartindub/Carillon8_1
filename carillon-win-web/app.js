@@ -326,7 +326,13 @@
     try{
       armed=true;busy=true;controls();rebuild();previous=Date.now();previousTick=performance.now();
       // Safari needs the first play call within the tap. Respect silence during the confirmation.
-      player.muted=userMuted||!!S.silence(plan,new Date());player.src='test-chime.mp3';repeats=0;await player.play();
+      player.muted=userMuted||!!S.silence(plan,new Date());player.src='test-chime.mp3';repeats=0;
+      const startingAudio=player.play();
+      // Full screen is optional; its outcome must never decide schedule state.
+      try{
+        if(!fullscreenElement()&&!fullscreenDisplay.matches)document.documentElement.requestFullscreen?.()?.catch(()=>{});
+      }catch(error){/* Continue arming if the browser refuses full screen. */}
+      await startingAudio;
       if(stamp===generation){const synced=ChurchCalendar.sync(plan);if(synced!==plan)await save(synced);if(stamp!==generation)return;rememberRunning(true);status('Bells are on.');history('Schedule started');if(!checkMode){operatorApi.email.clearAlert('schedule-enable');operatorApi.email.clearAlert('foreground');}}
     }catch(e){if(stamp===generation){stop('Could not start audio. '+e.message);history('ERROR: Could not enable the schedule: '+e.message);if(!checkMode)operatorApi.email.alert('Could not enable the bell schedule: '+e.message,'schedule-enable');}}
   };
@@ -509,6 +515,7 @@
   const themeColor=document.querySelector('meta[name="theme-color"]');
   let originalThemeColor='',blackoutWasFullscreen=false,restoreAfterFullscreen=false;
   const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement;
+  const fullscreenDisplay=window.matchMedia('(display-mode: fullscreen)');
   function leaveBlackoutFullscreen(){
     if(fullscreenElement()!==blackoutScreen)return;
     const exit=document.fullscreenElement===blackoutScreen?document.exitFullscreen:
@@ -532,7 +539,7 @@
     if(fullscreenElement()===blackoutScreen){
       if(blackoutScreen.hidden){leaveBlackoutFullscreen();return;}
       blackoutWasFullscreen=true;
-    }else if(blackoutWasFullscreen){
+    }else if(blackoutWasFullscreen||(!fullscreenElement()&&!fullscreenDisplay.matches&&!blackoutScreen.hidden)){
       // Escape, browser gestures and system exit controls all restore the app.
       endBlackout(!document.hidden);
     }else if(restoreAfterFullscreen){
@@ -542,6 +549,7 @@
   }
   document.addEventListener('fullscreenchange',blackoutFullscreenChanged);
   document.addEventListener('webkitfullscreenchange',blackoutFullscreenChanged);
+  fullscreenDisplay.addEventListener('change',blackoutFullscreenChanged);
   $('blackout').onclick=()=>{
     blackoutScreen.hidden=false;
     document.body.classList.add('carillonBlackout');
