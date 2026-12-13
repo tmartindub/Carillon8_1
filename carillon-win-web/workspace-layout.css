@@ -68,3 +68,9 @@
 #fields .week {display:flex;flex-wrap:wrap;gap:.4rem;}
 #fields .week label {flex:1 1 5.5em;min-width:min-content;max-width:100%;overflow-wrap:normal;}
 .listLabels {grid-template-columns:minmax(0,1fr) minmax(5em,auto);}
+
+/* Keep translated transport and song actions compact; wrap text inside buttons. */
+#operator .buttons button,#operator .songActions .editActions button,#operator .volume button {font-size:min(.85rem,14px);line-height:1.15;min-height:max(32px,3em);height:auto;padding:.3em .45em;white-space:normal;overflow-wrap:anywhere;}
+#operator .buttons button {flex:0 1 8em;width:8em;max-width:100%;}
+#operator .songActions .editActions button {flex:0 1 7.5em;width:7.5em;max-width:100%;}
+#operator .volume button {flex:0 0 10em;width:10em;max-width:100%;}
