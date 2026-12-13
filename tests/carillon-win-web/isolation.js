@@ -52,7 +52,7 @@ async function photo(p,file){if(!screenshots)return;await fs.mkdir(screenshots,{
     const registrations=await win.evaluate(async()=>({scopes:(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope),caches:await caches.keys()}));
     assert(registrations.scopes.includes(base+'/carillon-web/'));assert(registrations.scopes.includes(base+'/carillon-win-web/'));
     assert(registrations.caches.some(k=>k.startsWith('carillon-church-web:'+base+'/carillon-web/:')));
-    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:8'));
+    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:9'));
     const manifest=await win.evaluate(async()=>await(await fetch('manifest.webmanifest')).json());assert.equal(manifest.id,'./');assert.equal(manifest.scope,'./');assert.match(manifest.name,/Windows web edition/);
     await photo(win,'main-desktop.png');await win.locator('nav [data-panel="reportsPanel"]').click();await photo(win,'email-desktop.png');await win.locator('#closePanel').click();
     // Play/pause/stop uses a real decoded bundled chime, muted at browser level.

@@ -63,3 +63,8 @@
 #count #todayCountValue,#count #queuedCountValue {flex:none;}
 #operator .songsPane {overflow:auto;}
 #operator .songViewport {min-height:6rem;}
+
+/* Full weekday names must keep their meaning in every translated editor. */
+#fields .week {display:flex;flex-wrap:wrap;gap:.4rem;}
+#fields .week label {flex:1 1 5.5em;min-width:min-content;max-width:100%;overflow-wrap:normal;}
+.listLabels {grid-template-columns:minmax(0,1fr) minmax(5em,auto);}

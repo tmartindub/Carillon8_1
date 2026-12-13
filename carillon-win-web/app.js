@@ -269,7 +269,7 @@
     $('linkSelected').disabled=locked||!selected||selected.path===starter||OperatorTools.randomSong(selected);
     const key=selected&&manualKey(selected);
     $('play').disabled=!db||busy||editingLocked||!selected||(savedAudio.has(key)&&!media.has(key));$('pause').disabled=!busy||!player.getAttribute('src');
-    $('stopAudio').disabled=!busy;$('pause').textContent=busy&&player.paused?'Resume':'Pause';
+    $('stopAudio').disabled=!busy;$('pause').textContent=busy&&player.paused?'Resume playback':'Pause playback';
   }
   function stop(msg){
     generation++;armed=false;busy=false;repeats=0;activeEvent=null;player.pause();player.removeAttribute('src');player.load();

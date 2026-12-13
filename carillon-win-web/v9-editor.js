@@ -2,7 +2,7 @@
 const V9Editor=(()=>{
   const $=id=>document.getElementById(id);
   const grids={groupsPanel:'groupRows',randomPanel:'randomRows'};
-  const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const dates=['ash_wed_begin','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
   const mailKeys=['smtp_host','smtp_port','email_user','from_address','email_recipients','test_recipient','morning_report_recipients','gateway_url','gateway_key','morning_time'];
   const editable=['systemPanel','reportsPanel','handsPanel','silencePanel',...Object.keys(grids)];
@@ -75,9 +75,9 @@ const V9Editor=(()=>{
       Object.assign(rule,{label:$('silencePurpose').value,enabled:$('silenceEnabled').checked,
         start:$('silenceStart').value,end:$('silenceEnd').value,
         days:Array.from($('silenceEditor').querySelectorAll('[data-silence-day]'),button=>button.getAttribute('aria-pressed')==='true')});
-      $('silenceWindow').options[silenceIndex].textContent='Window '+rule.id+' — '+(rule.label.trim()||'Not in use');
+      $('silenceWindow').options[silenceIndex].textContent='Silence period '+rule.id+' — '+(rule.label.trim()||'Not in use');
       const days=weekdays.filter((day,index)=>rule.days[index]);
-      $('silenceSummary').textContent=!rule.enabled?'This silence window is disabled.':
+      $('silenceSummary').textContent=!rule.enabled?'This silence period is disabled.':
         !rule.start||!rule.end?'Choose a start and end time.':
         rule.start===rule.end?'Equal Start and End times leave this window inactive.':
         !days.length?'Choose at least one silence day to make this window active.':
@@ -114,7 +114,7 @@ const V9Editor=(()=>{
             start:BellSchedule.timeValue(rule.start),end:BellSchedule.timeValue(rule.end),days:weekdays.map((day,index)=>!!rule.days?.[index])};
         });
         silenceIndex=Math.min(silenceIndex,silenceRules.length-1);
-        $('silenceWindow').replaceChildren(...silenceRules.map(rule=>new Option('Window '+rule.id+' — '+(rule.label.trim()||'Not in use'),String(rule.id))));
+        $('silenceWindow').replaceChildren(...silenceRules.map(rule=>new Option('Silence period '+rule.id+' — '+(rule.label.trim()||'Not in use'),String(rule.id))));
         showSilence();return;
       }
       const body=$(grids[panel]);if(!body)return;
@@ -166,7 +166,7 @@ const V9Editor=(()=>{
         captureSilence();
         next.rules=silenceRules.map((rule,index)=>{
           const start=BellSchedule.timeValue(rule.start),end=BellSchedule.timeValue(rule.end);
-          if(rule.enabled&&(!start||!end)){silenceIndex=index;$('tab-silencePanel').click();showSilence();throw Error('Window '+rule.id+' needs both Start and End times while enabled.');}
+          if(rule.enabled&&(!start||!end)){silenceIndex=index;$('tab-silencePanel').click();showSilence();throw Error('Silence period '+rule.id+' needs both Start and End times while enabled.');}
           return {...rule,label:rule.label.trim()||'Silence Window '+rule.id,start,end,days:rule.days.slice()};
         });
       }
