@@ -7,8 +7,9 @@
   let armed=false, busy=false, generation=0, repeats=0, activeSong='', day='', events=[], cursor=0, todayEventCount=0;
   let silencePeriods=[],appliedSilence='',silenceSignature=null,silenceNoticePending=false,silenceRetryAfter=0;
   let previous=Date.now(), previousTick=performance.now(), lastSecond='',initializing=true;
+  let lastSilenceSource=null,lastNextSource=null,lastLibraryCountSource=null;
   let backgroundSinceTick=document.hidden;
-  let scheduleViewRows=[];
+  let scheduleViewRows=[],scheduleRenderedView=null,scheduleRenderedRows=null;
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
   const observations = new Map();
   let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
@@ -132,16 +133,22 @@
     lastSecond='';refresh(now);
   }
   function refresh(now){
-    const clock=now.toLocaleDateString(undefined,{weekday:'long',month:'numeric',day:'numeric',year:'numeric'})+'  '+now.toLocaleTimeString();if(clock===lastSecond)return;lastSecond=clock;$('clock').textContent=clock;
+    let language;
+    try{language=Intl.getCanonicalLocales(document.documentElement.lang||navigator.language)[0];}catch(error){/* Use the browser locale for an invalid language tag. */}
+    const clock=now.toLocaleDateString(language,{weekday:'long',month:'numeric',day:'numeric',year:'numeric'})+'  '+now.toLocaleTimeString(language);if(clock===lastSecond)return;lastSecond=clock;$('clock').textContent=clock;
     if(!plan)return;
     operatorTools.draw();
     if(!$('overlay').hidden&&!$('schedulePanel').hidden)rebuildViewOnly(now,scheduleViewRows);
-    $('silence').textContent=S.silence(plan,now)||'No active silence';
+    const silenceSource=S.silence(plan,now)||'No active silence';
+    if(silenceSource!==lastSilenceSource){lastSilenceSource=silenceSource;$('silence').textContent=silenceSource;}
     const next=armed?events[cursor]:events.find(e=>e.at>=now.getTime());
-    $('next').textContent=armed?(next?next.time+' · '+title(next.song.path):'No more bells today'):'Schedule paused';
-    $('count').textContent=todayEventCount+' today / '+(armed?Math.max(0,events.length-cursor):0)+' queued';
+    const nextSource=armed?(next?next.time+' · '+title(next.song.path):'No more bells today'):'Schedule paused';
+    if(nextSource!==lastNextSource){lastNextSource=nextSource;$('next').textContent=nextSource;}
+    const todayCount=String(todayEventCount),queuedCount=String(armed?Math.max(0,events.length-cursor):0);
+    if($('todayCountValue').textContent!==todayCount)$('todayCountValue').textContent=todayCount;
+    if($('queuedCountValue').textContent!==queuedCount)$('queuedCountValue').textContent=queuedCount;
     const up=Math.max(0,Math.floor((Date.now()-openedAt)/1000));
-    $('uptime').textContent='Uptime '+[Math.floor(up/3600),Math.floor(up/60)%60,up%60].map(n=>String(n).padStart(2,'0')).join(':');
+    $('uptimeValue').textContent=[Math.floor(up/3600),Math.floor(up/60)%60,up%60].map(n=>String(n).padStart(2,'0')).join(':');
   }
   let selected=null, dirty=false, userMuted=false, editingLocked=false, modalTrigger=null;
   const collapsed=new Set(), openedAt=Date.now();
@@ -215,7 +222,8 @@
     }
     if(!list.length)fragment.append(item($('search').value?'No matching songs.':'Use Add files to choose songs.'));
     $('songGroups').replaceChildren(fragment);
-    $('libraryCount').textContent='('+plan.songs.length+(plan.songs.length===1?' song':' songs')+')';
+    const libraryCountSource='('+plan.songs.length+(plan.songs.length===1?' song':' songs')+')';
+    if(libraryCountSource!==lastLibraryCountSource){lastLibraryCountSource=libraryCountSource;$('libraryCount').textContent=libraryCountSource;}
   }
   function render(){
     if(checkMode){
@@ -612,12 +620,17 @@
     scheduleViewRows=today;
     const remaining=$('scheduleView').value==='remaining';
     const rows=remaining?today.filter(event=>event.kind==='silence'?event.endAt>now.getTime():event.at>=now.getTime()):today;
-    $('scheduleViewNote').textContent=remaining?'Upcoming songs and active or upcoming silence periods.':'All scheduled songs and silence periods for today.';
-    $('today').replaceChildren(...(rows.length?rows.map(event=>{
+    if(remaining!==scheduleRenderedView){
+      scheduleRenderedView=remaining;
+      $('scheduleViewNote').textContent=remaining?'Upcoming songs and active or upcoming silence periods.':'All scheduled songs and silence periods for today.';
+    }
+    const labels=rows.length?rows.map(event=>{
       if(event.kind!=='silence')return event.time+' · '+title(event.song.path);
       const continuation=[event.continuesBefore?'continues from yesterday':'',event.continuesAfter?'continues tomorrow':''].filter(Boolean).join('; ');
       return event.time+' – '+event.endTime+' · Silence: '+event.label+(continuation?' ('+continuation+')':'');
-    }):[remaining?'No remaining songs or silence periods today.':'No scheduled songs or silence periods today.']).map(item));
+    }):[remaining?'No remaining songs or silence periods today.':'No scheduled songs or silence periods today.'];
+    const renderedRows=JSON.stringify(labels);
+    if(renderedRows!==scheduleRenderedRows){scheduleRenderedRows=renderedRows;$('today').replaceChildren(...labels.map(item));}
   }
   $('scheduleView').onchange=()=>rebuildViewOnly(new Date(),scheduleViewRows);
   document.querySelectorAll('[data-panel]').forEach(btn=>btn.onclick=()=>{if(plan)openPanel(btn);});

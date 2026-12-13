@@ -33,3 +33,8 @@
   .songActions .editActions {gap:.25rem;}
   #overlay>.dialog {padding:.65rem;}
 }
+
+/* Translation wrappers must not collapse spacing beside the schedule checkbox. */
+#pageHeader .topActions .toggle {display:inline-flex;align-items:center;gap:max(8px,.55rem);}
+#pageHeader .topActions .toggle input {flex:none;margin:0;}
+#pageHeader #uptime {display:flex;align-items:baseline;justify-content:flex-end;gap:.35rem;}

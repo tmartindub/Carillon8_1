@@ -28,7 +28,8 @@ const CarillonEmail=(()=>{
   }
   function init(api){
     let working=false,lastTick=-Infinity;
-    const message=text=>{document.getElementById('emailDeliveryStatus').textContent=text;};
+    let lastDeliveryMessage,lastConnection,lastSetupConnected,lastRecentRows;
+    const message=text=>{if(text!==lastDeliveryMessage){document.getElementById('emailDeliveryStatus').textContent=text;lastDeliveryMessage=text;}};
     function update(change,write=true,expectedRevision=null){
       return new Promise((resolve,reject)=>{
         const database=api.emailDatabase();
@@ -93,34 +94,39 @@ const CarillonEmail=(()=>{
       try{transport=settings(mail);connection='Email connection saved.'+(Number(mail.email_enabled)?'':' Email is off.');}
       catch(error){connection='Setup required. Choose Set up email to connect this Windows computer.';}
       const connectionStatus=document.getElementById('emailConnectionStatus');
-      if(connectionStatus)connectionStatus.textContent=connection;
+      if(connectionStatus&&connection!==lastConnection){connectionStatus.textContent=connection;lastConnection=connection;}
       const setupButton=document.getElementById('emailOpenSetup');
-      if(setupButton){
+      if(setupButton&&!!transport!==lastSetupConnected){
         (setupButton.querySelector('strong')||setupButton).textContent=transport?'Email connected':'Set up email';
         const hint=setupButton.querySelector('span');if(hint)hint.textContent=transport?'View or change this Windows computer’s saved service connection.':'Connect this Windows computer to the sending service.';
+        lastSetupConnected=!!transport;
       }
       const state=await update(state=>({notice:state.notice,pending:state.jobs.filter(job=>job.status==='queued').length,
         uncertain:state.jobs.filter(job=>job.status==='unknown').length,failed:state.jobs.filter(job=>job.status==='failed').length,
         suppressed:state.jobs.filter(job=>job.status==='suppressed').length,
         recent:[...state.jobs].reverse().sort((a,b)=>b.createdAt-a.createdAt).slice(0,5),
-        morning:state.morningStatus?.date===BellSchedule.dateKey(new Date())?state.morningStatus.detail:''}),false);
+        morning:state.morningStatus?.date===BellSchedule.dateKey(new Date())?state.morningStatus.detail:''}),false).catch(error=>{lastDeliveryMessage=undefined;throw error;});
       message(state.notice+(state.pending?' '+state.pending+' pending.':'')+(state.failed?' '+state.failed+' failed.':'')+
         (state.uncertain?' '+state.uncertain+' uncertain; check the sender’s Sent Mail before resending.':'')+
         (state.suppressed?' '+state.suppressed+' duplicate alerts suppressed.':'')+(state.morning?' '+state.morning:''));
       const list=document.getElementById('emailDeliveryList');
       if(list){
-        list.replaceChildren();
+        const rows=[];
         for(const job of state.recent){
           let status=job.status==='sent'?'Accepted by mail server':job.status==='unknown'?'Uncertain; check Sent Mail before sending another copy':
             job.status==='failed'?'Failed':job.status==='suppressed'?'Duplicate suppressed':'Pending';
           if(job.status==='queued')status=!Number(mail.email_enabled)?'Pending; email is off':!navigator.onLine?'Pending; Windows computer is offline':
             !transport||job.awaitingSilenceSettings?'Pending; check email setup':job.endpoint!==transport.url?'Pending; saved for the previous connection':
             job.leaseUntil>Date.now()?'Sending':job.attempts>0?'Waiting to retry':'Pending';
-          const row=document.createElement('li');
-          row.textContent=job.label+' — '+new Date(job.createdAt).toLocaleString()+' — '+status;
-          list.append(row);
+          rows.push(job.label+' — '+new Date(job.createdAt).toLocaleString()+' — '+status);
         }
-        if(!state.recent.length){const row=document.createElement('li');row.textContent='No email messages are recorded for this database yet.';list.append(row);}
+        if(!rows.length)rows.push('No email messages are recorded for this database yet.');
+        const signature=JSON.stringify(rows);
+        if(signature!==lastRecentRows){
+          list.replaceChildren();
+          for(const text of rows){const row=document.createElement('li');row.textContent=text;list.append(row);}
+          lastRecentRows=signature;
+        }
       }
     }
     async function enqueue(kind,to,subject,text,morningDate,expectedRevision=api.emailRevision(),conditionKey=''){
