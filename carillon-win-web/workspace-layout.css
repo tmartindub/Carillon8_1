@@ -64,10 +64,8 @@
 #count .countGroup {display:inline-flex;align-items:baseline;gap:.3em;min-width:0;}
 #count .countGroup>span {min-width:0;overflow-wrap:anywhere;}
 #count .countSeparator {flex:none;}
-#operator .buttons {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;white-space:normal;min-width:0;}
-#operator .buttons button {flex:0 1 auto;width:auto;min-height:32px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
-#operator .playerRow {flex-wrap:wrap;min-width:0;}
-#operator .playerRow>div:last-child {flex:1 1 9rem;min-width:0;}
+#operator .buttons {display:flex;gap:max(6px,.45rem);min-width:0;max-width:100%;}
+html:lang(en) .buttons button {text-transform:capitalize;}
 #operator .transport>div {min-width:0;}
 #operator .volume>div {flex-wrap:wrap;min-width:0;}
 #operator .volume input {flex:1 1 5rem;width:auto;max-width:100%;}
@@ -91,6 +89,6 @@
 
 /* Keep translated transport and song actions compact; wrap text inside buttons. */
 #operator .buttons button,#operator .songActions .editActions button,#operator .volume button {font-size:min(.85rem,14px);line-height:1.15;min-height:max(32px,3em);height:auto;padding:.3em .45em;white-space:normal;overflow-wrap:anywhere;}
-#operator .buttons button {flex:0 1 8em;width:8em;max-width:100%;}
+#operator .buttons button {flex:0 1 8em;width:8em;min-width:0;padding-inline:.2em;}
 #operator .songActions .editActions button {flex:0 1 7.5em;width:7.5em;max-width:100%;}
 #operator .volume button {flex:0 0 10em;width:10em;max-width:100%;}

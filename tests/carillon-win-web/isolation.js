@@ -52,13 +52,19 @@ async function photo(p,file){if(!screenshots)return;await fs.mkdir(screenshots,{
     const registrations=await win.evaluate(async()=>({scopes:(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope),caches:await caches.keys()}));
     assert(registrations.scopes.includes(base+'/carillon-web/'));assert(registrations.scopes.includes(base+'/carillon-win-web/'));
     assert(registrations.caches.some(k=>k.startsWith('carillon-church-web:'+base+'/carillon-web/:')));
-    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:14'));
+    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:15'));
     const manifest=await win.evaluate(async()=>await(await fetch('manifest.webmanifest')).json());assert.equal(manifest.id,'./');assert.equal(manifest.scope,'./');assert.match(manifest.name,/Windows web edition/);
     await photo(win,'main-desktop.png');await win.locator('nav [data-panel="reportsPanel"]').click();await photo(win,'email-desktop.png');await win.locator('#closePanel').click();
     // Play/pause/stop uses a real decoded bundled chime, muted at browser level.
+    const grid=await win.locator('.songsPane').boundingBox(),label=await win.locator('#audioPlayerLabel').boundingBox();
+    const controls=await win.getByRole('group',{name:/audio player/i}).boundingBox();
+    assert(label.x+label.width<controls.x && label.y<controls.y+controls.height && label.y+label.height>controls.y,'Audio player label belongs to the left of playback controls');
+    assert(Math.abs(controls.x+controls.width/2-grid.x-grid.width/2)<1,'Center playback controls under the Songs pane');
     await win.locator('#play').click();await win.waitForFunction(()=>!document.getElementById('player').paused&&document.getElementById('player').currentTime>0);
     await win.locator('#pause').click();assert.equal(await win.locator('#player').evaluate(e=>e.paused),true);await win.locator('#pause').click();await win.locator('#stopAudio').click();
     assert.equal(await win.locator('#player').evaluate(e=>e.getAttribute('src')),null);
+    assert.equal(await win.locator('#lastPlayedTime').isVisible(),true);
+    assert.equal(await win.locator('.transport #playerTitle').count(),0);
     const future=await win.evaluate(()=>BellSchedule.timeKey(new Date(Date.now()+2000)));await win.locator('.timeGrid input').first().fill(future);await win.locator('#saveSong').click();await win.locator('#state').filter({hasText:'Schedule saved.'}).waitFor();
     await win.locator('#arm').check();await win.waitForFunction(()=>document.getElementById('player').ended);await win.locator('#blackout').click();assert.equal(await win.locator('#blackoutScreen').isVisible(),true);
     await context.setOffline(true);await win.evaluate(()=>advanceIsolation(2175));await win.waitForFunction(()=>!document.getElementById('player').paused&&document.getElementById('player').currentTime>0);

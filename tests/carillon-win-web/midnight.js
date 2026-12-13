@@ -47,11 +47,11 @@ async function state(p){return p.evaluate(async()=>{
     await p.evaluate(()=>hideMidnight());assert.equal((await state(p)).armed,true);
     await p.evaluate(()=>advanceMidnight(60000));
     await p.waitForFunction(()=>!document.getElementById('player').paused);await p.evaluate(()=>advanceMidnight(1000));await p.waitForFunction(()=>document.getElementById('player').ended);
-    assert.match(await p.locator('#playerTitle').textContent(),/Before midnight/);
+    assert.match(await p.locator('#lastPlayed').textContent(),/Before midnight/);
     let snapshot=await state(p);assert.deepEqual(snapshot.played,[expected[0]]);assert.equal(snapshot.count,'1 today / 1 queued');
     await p.evaluate(()=>advanceMidnight(1000));
     await p.waitForFunction(()=>!document.getElementById('player').paused);await p.evaluate(()=>advanceMidnight(1000));await p.waitForFunction(()=>document.getElementById('player').ended);
-    assert.match(await p.locator('#playerTitle').textContent(),/After midnight/);
+    assert.match(await p.locator('#lastPlayed').textContent(),/After midnight/);
     snapshot=await state(p);assert.deepEqual(snapshot.played,expected);assert.equal(snapshot.count,'1 today / 0 queued');
     for(let i=0;i<3;i++)await p.evaluate(()=>advanceMidnight(1000));
     snapshot=await state(p);assert.deepEqual(snapshot.played,expected);assert.equal(snapshot.armed,true);

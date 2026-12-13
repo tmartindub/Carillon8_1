@@ -274,7 +274,7 @@
   function stop(msg){
     generation++;armed=false;busy=false;repeats=0;activeEvent=null;player.pause();player.removeAttribute('src');player.load();
     if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
-    $('playerTitle').textContent='Stopped';status(msg);controls();resumeHint();lastSecond='';
+    status(msg);controls();resumeHint();lastSecond='';
   }
   function songUrl(song,key){
     if(song.path===starter && song.custom) return 'test-chime.mp3';
@@ -315,7 +315,7 @@
       if(S.silence(plan,new Date())){busy=false;controls();history('Skipped scheduled song during silence: '+title(event.song.path));return;}
       activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
-      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played Song: '+activeSong);
+      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);status('Playing '+activeSong);history('Played Song: '+activeSong);
         if(!checkMode){operatorApi.email.clearAlert('scheduled-playback');operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(event.song))operatorApi.email.clearAlert('random-music');}
       }
     }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history('ERROR: '+e.message);status(e.message);busy=false;repeats=0;controls();if(!checkMode){
@@ -336,7 +336,6 @@
     if(checkMode && ended && ended.at===plan.checkpoints[plan.checkpoints.length-1]){
       stop('Check finished. Review the recorded results below.');return;
     }
-    if(activeSong)$('playerTitle').textContent='Last played: '+activeSong;
     repeats=0;busy=false;prepareManual();controls();status(armed?'Bells are on.':'Bells stopped.');
   };
   player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('ERROR: Audio could not be read.');if(!checkMode)operatorApi.email.alert('Audio could not be read. Bells stopped.','audio-read');};
@@ -365,13 +364,13 @@
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
       const key=manualKey(selected);
       player.src=songUrl(selected,key);player.muted=userMuted;repeats=selected.repeats||1;activeSong=recordingTitle(selected,key);busy=true;controls();
-      await player.play();if(stamp===generation){rememberPlayback(activeSong);$('playerTitle').textContent=activeSong;status('Playing '+activeSong);history('Played Song: '+activeSong);controls();if(!checkMode){operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(selected))operatorApi.email.clearAlert('random-music');}}
+      await player.play();if(stamp===generation){rememberPlayback(activeSong);status('Playing '+activeSong);history('Played Song: '+activeSong);controls();if(!checkMode){operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(selected))operatorApi.email.clearAlert('random-music');}}
     }catch(e){if(stamp===generation){busy=false;repeats=0;status(e.message);history('ERROR: Manual playback failed: '+e.message);controls();}}
   }
   $('play').onclick=playSelected;
   $('stopAudio').onclick=()=>{
     generation++;activeEvent=null;repeats=0;busy=false;player.pause();player.removeAttribute('src');player.load();
-    $('playerTitle').textContent='Stopped';status(armed?'Schedule enabled.':'Playback stopped.');controls();
+    status(armed?'Schedule enabled.':'Playback stopped.');controls();
   };
   $('pause').onclick=async()=>{
     if(!busy)return;
@@ -510,7 +509,7 @@
     }
     if(silence&&busy&&repeats){
       noteEvent(activeEvent,{error:'Interrupted by silence window'});generation++;activeEvent=null;
-      player.pause();busy=false;repeats=0;$('playerTitle').textContent='Stopped for silence: '+activeSong;
+      player.pause();busy=false;repeats=0;status('Stopped for silence: '+activeSong);
       history('Stopped '+activeSong+' during silence: '+silence);controls();
     }
     if(!checkMode&&!silenceNoticePending&&mono>=silenceRetryAfter){
