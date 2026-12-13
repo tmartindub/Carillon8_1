@@ -8,9 +8,21 @@
 .editor {gap:.65rem;}
 .editor #selectedTitle {margin-top:.35rem;line-height:1.35;overflow-wrap:anywhere;}
 #fields {gap:clamp(8px,1.35vh,1.05rem);padding:0 0 .25rem;}
+/* Use only spare space above the schedule so the play times take priority. */
+@media (min-width:711px) {
+  .editor {gap:0;}
+  .editor::before {content:"";flex:1 0 0;max-height:1.5rem;}
+  #editSong {flex:0 1 auto;margin-top:.65rem;}
+  #fields {flex-basis:auto;}
+  html:fullscreen .editor::before {max-height:2.4cm;}
+}
+@media (min-width:711px) and (display-mode:fullscreen) {
+  .editor::before {max-height:2.4cm;}
+}
 #fields .week {margin-top:.4rem;}
 #fields .week label {gap:.4rem;}
 #fields .pair input {margin-top:.4rem;}
+#repeat {width:clamp(52px,3.75em,100%);}
 #fields input {min-height:34px;}
 #fields .timeGrid {gap:.45rem .5rem;margin-top:.4rem;}
 

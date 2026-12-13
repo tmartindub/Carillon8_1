@@ -11,7 +11,9 @@ if(p.viewportSize().width<1280)await p.locator('.songActions').scrollIntoViewIfN
 const m=await geometry(p);
 const group=await p.locator('#group').boundingBox(),repeat=await p.locator('#repeat').boundingBox();
 assert(Math.abs(group.y-repeat.y)<1,'Playlist group and playback count must line up');
-assert(Math.abs(group.width-repeat.width)<1,'Playback count needs equal space for translations');
+const countLabel=await p.locator('.groupPair label').last().boundingBox();
+assert(Math.abs(group.width-countLabel.width)<1,'Keep room for the translated playback label');
+assert(repeat.width>=52&&repeat.width<=76,'Playback count should fit one digit and the stepper');
 if(m.viewport.width>=1280&&await p.locator('html').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)<=16)){
   assert(await p.locator('#fields').evaluate(e=>e.scrollHeight<=e.clientHeight+1),'Desktop song schedule should fit without scrolling');
 }
@@ -43,8 +45,12 @@ for(const [width,height] of [[1590,900],[1280,800],[1024,680],[768,920]])for(con
   await p.waitForFunction(()=>document.getElementById('player').ended);
   await p.waitForFunction(()=>document.fullscreenElement===document.documentElement);
   const full=await layout(p);
-  for(const key of ['heading','fields']){
-    assert(Math.abs((full[key].y-full.editor.y)-(normal[key].y-normal.editor.y))<1,key+' moved down in fullscreen');
+  const normalInset=normal.heading.y-normal.editor.y,fullInset=full.heading.y-full.editor.y;
+  assert(fullInset>=normalInset-1,'Fullscreen must keep the normal schedule margin when space allows');
+  assert(Math.abs((full.fields.y-full.heading.y)-(normal.fields.y-normal.heading.y))<1,'Schedule fields moved away from the heading');
+  if(width===1590&&size===14){
+    assert(normalInset>=20,'Regular window needs space above the schedule');
+    assert(fullInset>=90&&fullInset<=100,'Desktop fullscreen should keep most of the previous 3 cm margin');
   }
   for(const k of ['x','y','width','height'])assert(Math.abs(normal.actions[k]-full.actions[k])<1,'Song actions moved in fullscreen');
   await p.locator('.timeGrid input').last().scrollIntoViewIfNeeded();
