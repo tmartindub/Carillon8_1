@@ -23,7 +23,7 @@ const OperatorTools=(()=>{
     const showReport=SystemReport.init(api);
     const editor=V9Editor.init(api,showReport);
     let lastRandomStatus;
-    function message(s){$('toolsMessage').textContent=s;$('toolsMessage').hidden=!s;}
+    function message(s){$('toolsMessage').textContent=Language.text(s);$('toolsMessage').hidden=!s;}
     $('addGenerator').onclick=()=>api.edit(async()=>{
       const old=get().songs.find(randomSong);if(old)return 'Random Music Generator is already in the playlist.';
       const song={...api.starter(),path:'Random Music Generator.mp3'};
@@ -33,11 +33,13 @@ const OperatorTools=(()=>{
       if(!$('overlay').hidden&&!$('clockPanel').hidden)BellClock.draw($('clockFace'),get().handStyle||0,new Date());
       if(!$('overlay').hidden&&!$('randomPanel').hidden){
         const row=activeSlot(get(),new Date()),count=api.poolKeys(row.folder).length;
-        const text='Active today: '+(row.folder||'No collection configured')+' (slot '+row.slot+'). '+count+' recording'+(count===1?'':'s')+' ready.'+
-          (count?'':' Choose MP3s for this collection, or link its scheduled recordings.');
+        const text=Language.text('Active today: {folder} (slot {slot}).',{folder:row.folder||Language.text('No collection configured'),slot:row.slot})+' '+
+          Language.text(count===1?'{count} recording ready.':'{count} recordings ready.',{count})+
+          (count?'':' '+Language.text('Choose MP3s for this collection, or link its scheduled recordings.'));
         if(text!==lastRandomStatus){$('randomStatus').textContent=text;lastRandomStatus=text;}
       }
     }
+    document.addEventListener('app-language',draw);
     function open(panel){
       message('');document.querySelector('.dialog').classList.toggle('wideClock',panel==='clockPanel');
       editor.open(panel);draw();

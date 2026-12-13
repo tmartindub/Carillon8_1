@@ -43,16 +43,14 @@ async function photo(p,file){if(!screenshots)return;await fs.mkdir(screenshots,{
     assert.equal(await win.evaluate(()=>localStorage.getItem('carillon-win.resume.'+ChurchStore.original)),null);
     await seed(win,'win');assert.equal(await win.locator('#heading').textContent(),'Windows isolation sample');
     assert.deepEqual(await snapshot(ipad,'ipad'),ipadBefore,'Windows initialization changed iPad data');
-    // Translation labels are exercised locally; no translation provider receives data.
-    const languages=await win.evaluate(async()=>{
-      document.querySelector('.gtranslate_wrapper').innerHTML='<div class="gt_options"><a data-gt-lang="fr">Français</a><a data-gt-lang="de">Deutsch</a><a data-gt-lang="ar">العربية</a><a data-gt-lang="en">English</a></div>';
-      await new Promise(ok=>setTimeout(ok,40));return [...document.querySelectorAll('.gtranslate_wrapper a')].map(a=>({text:a.textContent,aria:a.getAttribute('aria-label')}));
-    });assert.deepEqual(languages.map(x=>x.text),['Arabic (العربية)','English','French (Français)','German (Deutsch)']);assert(languages.every(x=>x.text===x.aria));
-    await win.evaluate(()=>document.querySelector('.gtranslate_wrapper').replaceChildren());
+    const languages=await win.locator('#languagePicker option').allTextContents();
+    assert.equal(languages.length,35);
+    for(const label of ['Arabic (العربية)','English','French (français)','German (Deutsch)'])assert(languages.includes(label),label);
+    assert.deepEqual(languages,[...languages].sort((a,b)=>a.localeCompare(b,'en')));
     const registrations=await win.evaluate(async()=>({scopes:(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope),caches:await caches.keys()}));
     assert(registrations.scopes.includes(base+'/carillon-web/'));assert(registrations.scopes.includes(base+'/carillon-win-web/'));
     assert(registrations.caches.some(k=>k.startsWith('carillon-church-web:'+base+'/carillon-web/:')));
-    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:16'));
+    assert(registrations.caches.includes('carillon-windows-web:'+base+'/carillon-win-web/:17'));
     const manifest=await win.evaluate(async()=>await(await fetch('manifest.webmanifest')).json());assert.equal(manifest.id,'./');assert.equal(manifest.scope,'./');assert.match(manifest.name,/Windows web edition/);
     await photo(win,'main-desktop.png');await win.locator('nav [data-panel="reportsPanel"]').click();await photo(win,'email-desktop.png');await win.locator('#closePanel').click();
     // Play/pause/stop uses a real decoded bundled chime, muted at browser level.

@@ -30,6 +30,10 @@ const CarillonEmail=(()=>{
     let working=false,lastTick=-Infinity;
     let lastDeliveryMessage,lastConnection,lastSetupConnected,lastRecentRows;
     const message=text=>{if(text!==lastDeliveryMessage){document.getElementById('emailDeliveryStatus').textContent=text;lastDeliveryMessage=text;}};
+    document.addEventListener('app-language',()=>{
+      lastSetupConnected=undefined;
+      if(api.emailDatabase()&&api.plan())show().catch(error=>message(Language.text(error.message)));
+    });
     function update(change,write=true,expectedRevision=null){
       return new Promise((resolve,reject)=>{
         const database=api.emailDatabase();
@@ -91,14 +95,14 @@ const CarillonEmail=(()=>{
     async function show(){
       const mail=api.plan()?.mail||{};
       let connection,transport;
-      try{transport=settings(mail);connection='Email connection saved.'+(Number(mail.email_enabled)?'':' Email is off.');}
-      catch(error){connection='Setup required. Choose Set up email to connect this Windows computer.';}
+      try{transport=settings(mail);connection=Language.text('Email connection saved.')+(Number(mail.email_enabled)?'':' '+Language.text('Email is off.'));}
+      catch(error){connection=Language.text('Setup required. Choose Set up email to connect this Windows computer.');}
       const connectionStatus=document.getElementById('emailConnectionStatus');
       if(connectionStatus&&connection!==lastConnection){connectionStatus.textContent=connection;lastConnection=connection;}
       const setupButton=document.getElementById('emailOpenSetup');
       if(setupButton&&!!transport!==lastSetupConnected){
-        (setupButton.querySelector('strong')||setupButton).textContent=transport?'Email connected':'Set up email';
-        const hint=setupButton.querySelector('span');if(hint)hint.textContent=transport?'View or change this Windows computer’s saved service connection.':'Connect this Windows computer to the sending service.';
+        (setupButton.querySelector('strong')||setupButton).textContent=Language.text(transport?'Email connected':'Set up email');
+        const hint=setupButton.querySelector('span');if(hint)hint.textContent=Language.text(transport?'View or change this Windows computer’s saved service connection.':'Connect this Windows computer to the sending service.');
         lastSetupConnected=!!transport;
       }
       const state=await update(state=>({notice:state.notice,pending:state.jobs.filter(job=>job.status==='queued').length,
@@ -106,9 +110,28 @@ const CarillonEmail=(()=>{
         suppressed:state.jobs.filter(job=>job.status==='suppressed').length,
         recent:[...state.jobs].reverse().sort((a,b)=>b.createdAt-a.createdAt).slice(0,5),
         morning:state.morningStatus?.date===BellSchedule.dateKey(new Date())?state.morningStatus.detail:''}),false).catch(error=>{lastDeliveryMessage=undefined;throw error;});
-      message(state.notice+(state.pending?' '+state.pending+' pending.':'')+(state.failed?' '+state.failed+' failed.':'')+
-        (state.uncertain?' '+state.uncertain+' uncertain; check the sender’s Sent Mail before resending.':'')+
-        (state.suppressed?' '+state.suppressed+' duplicate alerts suppressed.':'')+(state.morning?' '+state.morning:''));
+      // Keep the original delivery records intact when switching languages.
+      const notice=state.notice||'',morning=state.morning||'';
+      const accepted=/^The mail server accepted the email at (.+)\.$/.exec(notice);
+      const suppressed=/^Suppressed (\d+) duplicate pending alert emails\. The first alert for each problem is kept\.$/.exec(notice);
+      const setup=/^(Silence email is waiting for valid Alert recipients\.|Silence notice saved; email settings need attention:) (.+)$/.exec(notice);
+      const retry=/^(.+) Email remains saved for retry\.$/.exec(notice);
+      const scheduled=/^Morning report is scheduled for (\d\d:\d\d) local time\.$/.exec(morning);
+      const rejected=/^Morning report was rejected \(HTTP (\d+)\)\. Check email delivery settings\.$/.exec(morning);
+      const issue=/^Morning report needs attention: (.+)$/.exec(morning);
+      message([
+        accepted?Language.text('The mail server accepted the email at {time}.',{time:accepted[1]}):
+          suppressed?Language.text('Suppressed {count} duplicate pending alert emails. The first alert for each problem is kept.',{count:suppressed[1]}):
+          setup?Language.text(setup[1])+' '+Language.text(setup[2]):
+          retry?Language.text(retry[1])+' '+Language.text('Email remains saved for retry.'):Language.text(notice),
+        state.pending&&Language.text('{count} pending.',{count:state.pending}),
+        state.failed&&Language.text('{count} failed.',{count:state.failed}),
+        state.uncertain&&Language.text('{count} uncertain; check the sender’s Sent Mail before resending.',{count:state.uncertain}),
+        state.suppressed&&Language.text('{count} duplicate alerts suppressed.',{count:state.suppressed}),
+        scheduled?Language.text('Morning report is scheduled for {time} local time.',{time:scheduled[1]}):
+          rejected?Language.text('Morning report was rejected (HTTP {code}). Check email delivery settings.',{code:rejected[1]}):
+          issue?Language.text('Morning report needs attention:')+' '+Language.text(issue[1]):Language.text(morning)
+      ].filter(Boolean).join(' '));
       const list=document.getElementById('emailDeliveryList');
       if(list){
         const rows=[];
@@ -118,9 +141,9 @@ const CarillonEmail=(()=>{
           if(job.status==='queued')status=!Number(mail.email_enabled)?'Pending; email is off':!navigator.onLine?'Pending; Windows computer is offline':
             !transport||job.awaitingSilenceSettings?'Pending; check email setup':job.endpoint!==transport.url?'Pending; saved for the previous connection':
             job.leaseUntil>Date.now()?'Sending':job.attempts>0?'Waiting to retry':'Pending';
-          rows.push(job.label+' — '+new Date(job.createdAt).toLocaleString()+' — '+status);
+          rows.push(Language.text(job.label)+' — '+new Date(job.createdAt).toLocaleString(document.documentElement.lang||undefined)+' — '+Language.text(status));
         }
-        if(!rows.length)rows.push('No email messages are recorded for this database yet.');
+        if(!rows.length)rows.push(Language.text('No email messages are recorded for this database yet.'));
         const signature=JSON.stringify(rows);
         if(signature!==lastRecentRows){
           list.replaceChildren();
@@ -165,7 +188,7 @@ const CarillonEmail=(()=>{
       if(working||!navigator.onLine||!api.plan())return;
       const revision=api.emailRevision(),mail=api.plan().mail||{};
       if(!Number(mail.email_enabled))return;
-      let transport;try{transport=settings(mail);}catch(error){message(error.message);return;}
+      let transport;try{transport=settings(mail);}catch(error){message(Language.text(error.message));return;}
       working=true;
       try{
         const now=Date.now(),expiredNotices=[];
@@ -269,7 +292,7 @@ const CarillonEmail=(()=>{
         if(conditionKey.length>512)throw Error('The alert condition identifier is too long.');
         await enqueue('alert',mail.email_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — System Alert',new Date().toLocaleString()+'\n\n'+text,
           undefined,api.emailRevision(),conditionKey);
-      }catch(error){message('Alert email could not be queued: '+error.message);}
+      }catch(error){message(Language.text('Alert email could not be queued:')+' '+Language.text(error.message));}
     }
     async function clearAlert(key){
       try{
@@ -277,7 +300,7 @@ const CarillonEmail=(()=>{
           if(!Array.isArray(state.activeAlerts)||!state.activeAlerts.some(condition=>condition.key===String(key)))return unchanged;
           state.activeAlerts=state.activeAlerts.filter(condition=>condition.key!==String(key));
         },true,api.emailRevision());
-      }catch(error){message('Alert recovery state could not be saved: '+error.message);}
+      }catch(error){message(Language.text('Alert recovery state could not be saved:')+' '+Language.text(error.message));}
     }
     async function silenceTransition({reasons,key,until,at}){
       if(!api.emailEnabled()||!api.plan())return null;
@@ -311,7 +334,7 @@ const CarillonEmail=(()=>{
         state.silenceObservation=current;
         return text;
       },true,revision);
-      if(notice)show().then(flush).catch(error=>message('Silence email delivery needs attention: '+error.message));
+      if(notice)show().then(flush).catch(error=>message(Language.text('Silence email delivery needs attention:')+' '+Language.text(error.message)));
       return notice||null;
     }
     async function tick(now=new Date()){
@@ -367,9 +390,9 @@ const CarillonEmail=(()=>{
           },true,api.emailRevision());
           if(diagnosticNotice)api.emailNotice?.(diagnosticNotice);
         }
-      }catch(error){message('Morning report status could not be saved: '+error.message);}
+      }catch(error){message(Language.text('Morning report status could not be saved:')+' '+Language.text(error.message));}
       try{await flush();await show();}
-      catch(error){message('Email delivery needs attention: '+error.message);}
+      catch(error){message(Language.text('Email delivery needs attention:')+' '+Language.text(error.message));}
     }
     async function retry(){
       await update(state=>{for(const job of state.jobs)if(['failed','queued'].includes(job.status)&&(!job.leaseUntil||job.leaseUntil<=Date.now())){job.status='queued';job.nextAttempt=0;job.leaseUntil=0;}state.notice='Retry requested. Uncertain messages will not be resent automatically.';});

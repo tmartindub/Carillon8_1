@@ -6,10 +6,12 @@ const V9Editor=(()=>{
   const dates=['ash_wed_begin','holy_thu_begin','holy_sat_end','all_souls_day','other_silence_begin_date','other_silence_end_date','other_silence_begin_time','other_silence_end_time'];
   const mailKeys=['smtp_host','smtp_port','email_user','from_address','email_recipients','test_recipient','morning_report_recipients','gateway_url','gateway_key','morning_time'];
   const editable=['systemPanel','reportsPanel','handsPanel','silencePanel',...Object.keys(grids)];
+  const logNames={systemPanel:'System',reportsPanel:'Email / reports',handsPanel:'Clock hand styles',silencePanel:'Silence periods',groupsPanel:'Playlist groups',randomPanel:'Random music'};
   function cell(row,child){const td=row.insertCell();if(typeof child==='string')td.textContent=child;else td.append(child);}
   function field(row,key,label,type,value){
     const input=document.createElement('input');
-    input.type=type;input.dataset.key=key;input.setAttribute('aria-label',label);
+    input.type=type;input.dataset.key=key;input.dataset.caption=label;
+    input.setAttribute('aria-label',Language.text(label)+(key==='folder'?' '+row.dataset.slot:''));
     if(type==='checkbox')input.checked=!!value;
     else{if(type==='time')input.step=1;input.value=value??'';}
     cell(row,input);return input;
@@ -34,11 +36,11 @@ const V9Editor=(()=>{
     let active='',style=0,locked=false,browseRow=null,emailPage='home',senderDirty=false,senderConfig=null,senderBusy=false;
     let silenceRules=[],silenceIndex=0;
     const message=(text,attention=false)=>{
-      const notice=$('toolsMessage');notice.textContent=text;notice.hidden=!text;
+      const notice=$('toolsMessage');notice.textContent=Language.text(text);notice.hidden=!text;
       notice.setAttribute('role',attention?'alert':'status');
       if(attention){notice.focus();notice.scrollIntoView({block:'nearest'});}
     };
-    function mark(panel){dirty.add(panel);$('pendingChanges').textContent='Changes remain pending until Save.';}
+    function mark(panel){dirty.add(panel);$('pendingChanges').textContent=Language.text('Changes remain pending until Save.');}
     function begin(){
       dirty.clear();loaded.clear();selection.clear();pendingFiles.clear();$('pendingChanges').textContent='';
       silenceRules=[];
@@ -53,7 +55,7 @@ const V9Editor=(()=>{
       selection.set(body.id,row);
       if(body.id==='randomRows'){
         const folder=val(row,'folder'),files=pendingFiles.get(row);
-        $('poolCount').textContent=api.poolKeys(folder).length+' linked MP3s'+(files?' · '+files.length+' selected for Save':'');
+        $('poolCount').textContent=api.poolKeys(folder).length+' '+Language.text('linked MP3s')+(files?' · '+files.length+' '+Language.text('selected for Save'):'');
       }
     }
     function addRow(body){const row=body.insertRow();row.onclick=row.onfocusin=()=>pick(row);return row;}
@@ -65,8 +67,8 @@ const V9Editor=(()=>{
     }
     function randomRow(i,r){
       const row=addRow($('randomRows'));row.dataset.slot=i;cell(row,String(i));
-      field(row,'folder','Music directory '+i,'text',r.folder).maxLength=150;
-      const button=document.createElement('button');button.textContent='Browse…';
+      field(row,'folder','Music directory','text',r.folder).maxLength=150;
+      const button=document.createElement('button');button.textContent=Language.text('Browse…');
       button.onclick=()=>{browseRow=row;$('poolFiles').click();};cell(row,button);
       field(row,'start','From month/day','text',monthDay(r.start));field(row,'end','Until month/day','text',monthDay(r.end));
     }
@@ -75,13 +77,14 @@ const V9Editor=(()=>{
       Object.assign(rule,{label:$('silencePurpose').value,enabled:$('silenceEnabled').checked,
         start:$('silenceStart').value,end:$('silenceEnd').value,
         days:Array.from($('silenceEditor').querySelectorAll('[data-silence-day]'),button=>button.getAttribute('aria-pressed')==='true')});
-      $('silenceWindow').options[silenceIndex].textContent='Silence period '+rule.id+' — '+(rule.label.trim()||'Not in use');
-      const days=weekdays.filter((day,index)=>rule.days[index]);
-      $('silenceSummary').textContent=!rule.enabled?'This silence period is disabled.':
-        !rule.start||!rule.end?'Choose a start and end time.':
-        rule.start===rule.end?'Equal Start and End times leave this window inactive.':
-        !days.length?'Choose at least one silence day to make this window active.':
-        (days.length===7?'Every day':days.join(', '))+', '+rule.start+' to '+rule.end+(rule.end<rule.start?' the following day.':'.');
+      $('silenceWindow').options[silenceIndex].textContent=Language.text('Silence period')+' '+rule.id+' — '+(rule.label.trim()||Language.text('Not in use'));
+      const days=weekdays.filter((day,index)=>rule.days[index]).map(day=>Language.text(day));
+      $('silenceSummary').textContent=!rule.enabled?Language.text('This silence period is disabled.'):
+        !rule.start||!rule.end?Language.text('Choose a start and end time.'):
+        rule.start===rule.end?Language.text('Equal Start and End times leave this window inactive.'):
+        !days.length?Language.text('Choose at least one silence day to make this window active.'):
+        Language.text(rule.end<rule.start?'{days}, {start} to {end} the following day.':'{days}, {start} to {end}.',
+          {days:days.length===7?Language.text('Every day'):days.join(', '),start:rule.start,end:rule.end});
     }
     function showSilence(){
       const rule=silenceRules[silenceIndex];if(!rule)return;
@@ -101,8 +104,8 @@ const V9Editor=(()=>{
       if(panel==='reportsPanel'){
         const mail=plan.mail||{};for(const k of mailKeys)$(k).value=mail[k]??(k==='smtp_port'?'587':['gateway_url','morning_time'].includes(k)?$(k).defaultValue:'');
         $('email_enabled').checked=!!Number(mail.email_enabled);
-        if($('emailCurrentAlerts'))$('emailCurrentAlerts').textContent=mail.email_recipients||'No alert recipients.';
-        if($('emailCurrentMorning'))$('emailCurrentMorning').textContent=mail.morning_report_recipients||'No morning report recipients.';
+        if($('emailCurrentAlerts'))$('emailCurrentAlerts').textContent=mail.email_recipients||Language.text('No alert recipients.');
+        if($('emailCurrentMorning'))$('emailCurrentMorning').textContent=mail.morning_report_recipients||Language.text('No morning report recipients.');
       }
       if(panel==='handsPanel'){style=plan.handStyle||0;drawHands();}
       if(panel==='silencePanel'){
@@ -114,7 +117,7 @@ const V9Editor=(()=>{
             start:BellSchedule.timeValue(rule.start),end:BellSchedule.timeValue(rule.end),days:weekdays.map((day,index)=>!!rule.days?.[index])};
         });
         silenceIndex=Math.min(silenceIndex,silenceRules.length-1);
-        $('silenceWindow').replaceChildren(...silenceRules.map(rule=>new Option('Silence period '+rule.id+' — '+(rule.label.trim()||'Not in use'),String(rule.id))));
+        $('silenceWindow').replaceChildren(...silenceRules.map(rule=>new Option(Language.text('Silence period')+' '+rule.id+' — '+(rule.label.trim()||Language.text('Not in use')),String(rule.id))));
         showSilence();return;
       }
       const body=$(grids[panel]);if(!body)return;
@@ -157,7 +160,7 @@ const V9Editor=(()=>{
       if(changes.has('randomPanel'))next.rotation=Array.from($('randomRows').rows,row=>{
         const start=annual(val(row,'start')),end=annual(val(row,'end')),folder=val(row,'folder');
         if(Number(row.dataset.slot)>1&&Boolean(start)!==Boolean(end))throw Error('Enter both From and Until for a seasonal override.');
-        if(Number(row.dataset.slot)>1&&folder&&(!start||!end))throw Error('Enter From and Until dates for '+folder+' so its season can be selected.');
+        if(Number(row.dataset.slot)>1&&folder&&(!start||!end))throw Error(Language.text('Enter From and Until dates for {folder} so its season can be selected.',{folder}));
         if(Number(row.dataset.slot)>1&&(start||end)&&!folder)throw Error('Enter a collection name for the seasonal dates.');
         if(pendingFiles.has(row)&&!folder)throw Error('Enter a collection name for the selected MP3s.');
         return {slot:Number(row.dataset.slot),folder,start,end};
@@ -166,7 +169,7 @@ const V9Editor=(()=>{
         captureSilence();
         next.rules=silenceRules.map((rule,index)=>{
           const start=BellSchedule.timeValue(rule.start),end=BellSchedule.timeValue(rule.end);
-          if(rule.enabled&&(!start||!end)){silenceIndex=index;$('tab-silencePanel').click();showSilence();throw Error('Silence period '+rule.id+' needs both Start and End times while enabled.');}
+          if(rule.enabled&&(!start||!end)){silenceIndex=index;$('tab-silencePanel').click();showSilence();throw Error(Language.text('Silence period {id} needs both Start and End times while enabled.',{id:rule.id}));}
           return {...rule,label:rule.label.trim()||'Silence Window '+rule.id,start,end,days:rule.days.slice()};
         });
       }
@@ -182,14 +185,14 @@ const V9Editor=(()=>{
       try{const next=collect(changes);const saved=await api.edit(async()=>{
         const notes=[];
         if(changes.has('randomPanel'))for(const [row,files] of pendingFiles){notes.push(await api.addPool(val(row,'folder'),files));}
-        await api.save(next,false,'Administration settings saved: '+[...changes].map(panel=>$('tab-'+panel)?.textContent||panel).join(', ')+'.');
-        await api.email.show().catch(error=>{$('emailDeliveryStatus').textContent=error.message;});
+        await api.save(next,false,'Administration settings saved: '+[...changes].map(panel=>logNames[panel]||panel).join(', ')+'.');
+        await api.email.show().catch(error=>{$('emailDeliveryStatus').textContent=Language.text(error.message);});
         if(onlyPanel){
           for(const panel of changes){dirty.delete(panel);loaded.delete(panel);}
-          $('pendingChanges').textContent=dirty.size?'Changes remain pending until Save.':'';
+          $('pendingChanges').textContent=dirty.size?Language.text('Changes remain pending until Save.'):'';
           $('pendingClose').hidden=true;$('adminFooter').hidden=false;open(active);
         }else{begin();open(active);if(active==='reportsPanel')showEmailPage(savedEmailPage);}
-        message(['Administration settings saved.',...notes].join(' '));return true;
+        message([Language.text('Administration settings saved.'),...notes].join(' '));return true;
       });
         if(!saved){message('Settings were not saved. Finish or cancel the unsaved song edits, then try again.',true);return false;}
         return true;
@@ -211,7 +214,7 @@ const V9Editor=(()=>{
     function canNavigate(panel){
       if(senderBusy){message('Wait for the sending-account request to finish before leaving this page.',true);return false;}
       if(active==='reportsPanel'&&emailPage==='sender'&&panel!=='reportsPanel'){
-        if(senderDirty&&!confirm('Discard the unsaved sending-account changes and open the other Administration tab?'))return false;
+        if(senderDirty&&!confirm(Language.text('Discard the unsaved sending-account changes and open the other Administration tab?')))return false;
         clearSender();
       }
       return true;
@@ -220,13 +223,13 @@ const V9Editor=(()=>{
       emailPage=page;
       for(const section of $('reportsPanel').querySelectorAll('[data-email-page]'))section.hidden=section.dataset.emailPage!==page;
       if(page==='test')showTestDestination();
-      if(page==='sender'&&!senderConfig)$('sender_config_status').textContent='Enter the service owner code, then choose Load current sending account. The existing sender continues working until an authorized change is saved.';
+      if(page==='sender'&&!senderConfig)$('sender_config_status').textContent=Language.text('Enter the service owner code, then choose Load current sending account. The existing sender continues working until an authorized change is saved.');
     }
     function leaveEmailPage(page='home'){
       if(senderBusy){message('Wait for the sending-account request to finish.',true);return false;}
-      if((dirty.has('reportsPanel')||senderDirty)&&!confirm('Discard the unsaved email changes and return to Email / reports?'))return false;
+      if((dirty.has('reportsPanel')||senderDirty)&&!confirm(Language.text('Discard the unsaved email changes and return to Email / reports?')))return false;
       if(dirty.has('reportsPanel')){dirty.delete('reportsPanel');load('reportsPanel');}
-      clearSender();$('pendingChanges').textContent=dirty.size?'Changes remain pending until Save.':'';
+      clearSender();$('pendingChanges').textContent=dirty.size?Language.text('Changes remain pending until Save.'):'';
       showEmailPage(page);return true;
     }
     function showTestDestination(){
@@ -244,7 +247,7 @@ const V9Editor=(()=>{
         const response=await fetch(transport.url.replace(/\/send$/,'/sender-config'),{method,mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
           headers:{Authorization:'Bearer '+key,...(payload?{'Content-Type':'application/json'}:{})},signal:controller.signal,...(payload?{body:JSON.stringify(payload)}:{})});
         let result;try{result=await response.json();}catch(error){throw Error('The email service did not return valid sending-account settings. The current sender was not changed.');}
-        if(!response.ok)throw Error(result.message||(response.status===404?'This service does not support in-app sending-account changes yet.':'Sending-account request failed (HTTP '+response.status+').'));
+        if(!response.ok)throw Error(result.message||(response.status===404?'This service does not support in-app sending-account changes yet.':Language.text('Sending-account request failed (HTTP {status}).',{status:response.status})));
         if(revision!==api.emailRevision())throw Error('The database or email connection changed while the request was running. Reload the sending account before continuing.');
         if(!Number.isInteger(result.revision)||result.revision<0||typeof result.username!=='string'||typeof result.displayName!=='string'||typeof result.host!=='string'||Number(result.port)!==465||
           result.provider!==undefined&&!['gmail','smtp'].includes(result.provider)||result.authType!==undefined&&!['plain','login'].includes(result.authType)||
@@ -260,8 +263,8 @@ const V9Editor=(()=>{
     }
     $('loadSenderConfig').onclick=async()=>{
       if(locked||senderBusy)return;
-      if(senderDirty&&!confirm('Discard the pending sending-account edits and load the saved account?'))return;
-      senderBusy=true;$('sender_config_status').textContent='Loading current sending account…';
+      if(senderDirty&&!confirm(Language.text('Discard the pending sending-account edits and load the saved account?')))return;
+      senderBusy=true;$('sender_config_status').textContent=Language.text('Loading current sending account…');
       lock(locked);
       try{
         const config=await senderRequest('GET');senderConfig=config;senderDirty=false;
@@ -271,9 +274,9 @@ const V9Editor=(()=>{
         $('sender_password').value='';$('sender_replace_password').checked=false;
         $('sender_host').readOnly=$('sender_provider').value==='gmail';
         $('sender_from').readOnly=$('sender_provider').value==='gmail';
-        $('sender_config_status').textContent='Current sending account loaded. Its saved password is private and is not returned to this Windows computer.';
+        $('sender_config_status').textContent=Language.text('Current sending account loaded. Its saved password is private and is not returned to this Windows computer.');
         message('');
-      }catch(error){message(error.message,true);$('sender_config_status').textContent=error.message;}
+      }catch(error){message(error.message,true);$('sender_config_status').textContent=Language.text(error.message);}
       finally{senderBusy=false;lock(locked);}
     };
     async function saveSender(){
@@ -290,7 +293,7 @@ const V9Editor=(()=>{
         const replace=$('sender_replace_password').checked,password=$('sender_password').value;
         if(replace&&!password.trim())throw Error('Enter the new app password, or clear Replace saved app password to keep it.');
         if((username!==senderConfig.username||host!==senderConfig.host.toLowerCase())&&!replace)throw Error('A different sending account or mail server requires its matching new password.');
-        if(!confirm('Save the sending account '+username+' for every device using this email service? Finish pending messages on the other devices first. No test email will be sent automatically.'))return false;
+        if(!confirm(Language.text('Save the sending account {name} for every device using this email service? Finish pending messages on the other devices first. No test email will be sent automatically.',{name:username})))return false;
         const payload={revision:senderConfig.revision,username,displayName,provider,host,port:465,fromAddress,authType,...(replace?{password}:{})};
         senderBusy=true;
         const saved=await api.edit(async()=>{
@@ -298,7 +301,7 @@ const V9Editor=(()=>{
         });
         if(!saved)throw Error('Sending-account changes were not saved. Finish or cancel the unsaved song edits first.');
         clearSender();showEmailPage('home');message('Sending account saved in the email service. Its password and the owner code were cleared from this form.');return true;
-      }catch(error){message(error.message,true);$('sender_config_status').textContent=error.message;return false;}
+      }catch(error){message(error.message,true);$('sender_config_status').textContent=Language.text(error.message);return false;}
       finally{senderBusy=false;lock(locked);}
     }
     $('saveSenderConfig').onclick=saveSender;
@@ -323,14 +326,29 @@ const V9Editor=(()=>{
     function drawHands(){
       const time=new Date(2000,0,1,10,10);
       for(const button of $('handGallery').children)button.setAttribute('aria-pressed',String(Number(button.value)===style));
-      $('handName').textContent=BellClock.names[style];BellClock.draw($('handPreview'),style,time);
+      $('handName').textContent=Language.text(BellClock.names[style]);BellClock.draw($('handPreview'),style,time);
     }
     BellClock.names.forEach((name,i)=>{
       const b=document.createElement('button'),canvas=document.createElement('canvas'),span=document.createElement('span');
       canvas.width=96;canvas.height=96;const c=canvas.getContext('2d');c.fillStyle='#eef3f6';c.beginPath();c.arc(48,48,46,0,2*Math.PI);c.fill();c.fillStyle='black';
       const buffer=document.createElement('canvas');buffer.width=1680;buffer.height=864;BellClock.draw(buffer,i,new Date(2000,0,1,10,10));
       c.drawImage(buffer,610,200,460,460,2,2,92,92);buffer.width=buffer.height=0;
-      b.value=i;span.textContent=name;b.append(canvas,span);b.onclick=()=>{style=i;mark('handsPanel');drawHands();};$('handGallery').append(b);
+      b.value=i;span.textContent=Language.text(name);b.append(canvas,span);b.onclick=()=>{style=i;mark('handsPanel');drawHands();};$('handGallery').append(b);
+    });
+    document.addEventListener('app-language',()=>{
+      for(const b of $('handGallery').children)b.querySelector('span').textContent=Language.text(BellClock.names[b.value]);
+      if(loaded.has('handsPanel'))$('handName').textContent=Language.text(BellClock.names[style]);
+      for(const input of document.querySelectorAll('#groupRows [data-caption],#randomRows [data-caption]')){
+        const slot=input.dataset.key==='folder'?' '+input.closest('tr').dataset.slot:'';
+        input.setAttribute('aria-label',Language.text(input.dataset.caption)+slot);
+      }
+      for(const b of $('randomRows').querySelectorAll('button'))b.textContent=Language.text('Browse…');
+      if(selection.has('randomRows'))pick(selection.get('randomRows'));
+      if(dirty.size)$('pendingChanges').textContent=Language.text('Changes remain pending until Save.');
+      if(silenceRules.length){
+        silenceRules.forEach((rule,i)=>$('silenceWindow').options[i].textContent=Language.text('Silence period')+' '+rule.id+' — '+(rule.label.trim()||Language.text('Not in use')));
+        captureSilence();
+      }
     });
     for(const panel of editable){
       $(panel).addEventListener('input',e=>{
@@ -355,7 +373,7 @@ const V9Editor=(()=>{
     };
     $('addGroup').onclick=()=>{const r=groupRow();r.querySelector('input').focus();pick(r);mark('groupsPanel');};
     $('deleteGroup').onclick=()=>{
-      const r=selection.get('groupRows');if(!r||!confirm('Delete the selected group? Playlist songs are retained.'))return;
+      const r=selection.get('groupRows');if(!r||!confirm(Language.text('Delete the selected group? Playlist songs are retained.')))return;
       r.remove();selection.delete('groupRows');if($('groupRows').rows.length)pick($('groupRows').rows[0]);mark('groupsPanel');
     };
     $('clearRule').onclick=()=>{
@@ -392,7 +410,7 @@ const V9Editor=(()=>{
           morning?m.morning_report_recipients:m.test_recipient||m.email_recipients||m.morning_report_recipients;
         const addresses=addressList(destination);
         if(!addresses.length)throw Error('Enter the recipient for this test.');
-        if(!confirm('Send '+(morning?'the morning report as email text':'a test message')+' to '+addresses.join(', ')+'?'))return;
+        if(!confirm(Language.text(morning?'Send the morning report as email text to {recipients}?':'Send a test message to {recipients}?',{recipients:addresses.join(', ')})))return;
         if(morning)await api.email.report(true,destination);else await api.email.test(destination);
       }catch(error){message(error.message);}
     }
@@ -402,7 +420,7 @@ const V9Editor=(()=>{
       if(!await commit())return;
       try{
         const mail=api.plan().mail||{},to=CarillonEmail.recipients(mail.morning_report_recipients||mail.test_recipient);
-        if(!confirm('Send the daily report as email text to '+to.join(', ')+'?'))return;
+        if(!confirm(Language.text('Send the daily report as email text to {recipients}?',{recipients:to.join(', ')})))return;
         await api.email.report();
       }catch(error){message(error.message);}
     };

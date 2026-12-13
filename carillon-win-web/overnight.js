@@ -24,7 +24,7 @@ const Overnight = (() => {
     return {name:'Overnight check',songs,rules:[],windows:[],checkpoints};
   }
   function describe(plan, observations, running) {
-    const time = value=>new Date(value).toLocaleString();
+    const time = value=>new Date(value).toLocaleString(document.documentElement.lang);
     let finished=0, largestDelay=0;
     const messages=plan.checkpoints.map(at=>{
       const record=observations.get(at)||{};
@@ -33,16 +33,16 @@ const Overnight = (() => {
         const lag=record.start-at;
         largestDelay=Math.max(largestDelay,lag);
         finished++;
-        state='Finished · started '+lag+' ms after scheduled time';
+        state=Language.text('Finished · started')+' '+lag+' '+Language.text('ms after scheduled time');
       } else if(record.error) state=record.error;
       else if(record.start!=null) state='Started · no finish recorded';
       else if(record.claimed) state='Requested · no start recorded';
       else if(at<Date.now()-2000) state='No playback recorded';
       else state=running?'Scheduled':'No playback recorded yet';
-      return time(at)+' · '+state;
+      return time(at)+' · '+Language.text(state);
     });
-    let summary=finished+' of '+plan.checkpoints.length+' scheduled chimes finished.';
-    if(finished)summary+=' Largest recorded start delay: '+largestDelay+' ms.';
+    let summary=finished+' '+Language.text('of')+' '+plan.checkpoints.length+' '+Language.text('scheduled chimes finished.');
+    if(finished)summary+=' '+Language.text('Largest recorded start delay:')+' '+largestDelay+' ms.';
     return {summary,messages,finished};
   }
   return {makePlan,describe};

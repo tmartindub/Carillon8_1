@@ -28,10 +28,18 @@ const Administration = {
         fontCanvas.font='32px "'+family+'", '+fallback;
         if(Math.abs(fontCanvas.measureText('Carillon MWim 0123456789').width-baseline)>.01)available=true;
       }
-      el('fontFamily').add(new Option(family+(available?'':' (system fallback)'),family));
+      const option=new Option(family==='Original'?Language.text(family):family+(available?'':' '+Language.text('(system fallback)')),family);
+      if(!available)option.dataset.fallback='true';
+      el('fontFamily').add(option);
     }
-    el('fontSize').add(new Option('Automatic',''));
+    el('fontSize').add(new Option(Language.text('Automatic'),''));
     for(const size of sizes)el('fontSize').add(new Option(String(size),String(size)));
+    document.addEventListener('app-language',()=>{
+      el('fontSize').options[0].text=Language.text('Automatic');
+      el('fontFamily').options[0].text=Language.text('Original');
+      for(const option of el('fontFamily').querySelectorAll('[data-fallback]'))option.text=option.value+' '+Language.text('(system fallback)');
+      if(checked&&!el('overlay').hidden&&!el('fontsPanel').hidden)checkFit();
+    });
 
     function fontStyle(font){
       const family=font&&families.includes(font.family)&&font.family!=='Original'?'"'+font.family+'", -apple-system, BlinkMacSystemFont, Arial, sans-serif':'';
@@ -73,13 +81,13 @@ const Administration = {
       try{
         applyFont(candidateFont);
         if(document.documentElement.scrollWidth>document.documentElement.clientWidth+2||
-          (innerWidth>710&&document.documentElement.scrollHeight>innerHeight+2))failures.push('Playlist');
+          (innerWidth>710&&document.documentElement.scrollHeight>innerHeight+2))failures.push(Language.text('Playlist'));
         for(const [i,section] of sections.entries()){
           sections.forEach(s=>s.hidden=s!==section);
           const clipped=Array.from(section.querySelectorAll('button,th')).find(e=>
             e.clientWidth>0&&e.scrollWidth>e.clientWidth+3);
           const grid=Array.from(section.querySelectorAll('.gridScroll')).find(e=>e.scrollWidth>e.clientWidth+3);
-          if(dialog.scrollWidth>dialog.clientWidth+2||clipped||grid)failures.push(tabs[i].textContent+(clipped?' ('+(clipped.getAttribute('aria-label')||clipped.textContent.trim()||'field')+')':''));
+          if(dialog.scrollWidth>dialog.clientWidth+2||clipped||grid)failures.push(tabs[i].textContent+(clipped?' ('+(clipped.getAttribute('aria-label')||clipped.textContent.trim()||Language.text('field'))+')':''));
         }
       }finally{
         sections.forEach((s,i)=>s.hidden=!visible[i]);
@@ -87,10 +95,10 @@ const Administration = {
       }
       checked=JSON.stringify(candidateFont);
       el('applyFont').disabled=!checked||locked;
-      el('fontResult').textContent=failures.length?'Layout warning: '+failures.join(', ')+'. Some content needs scrolling at this size. You can still apply this font.':'Playlist and all nine tabs fit this screen.';
+      el('fontResult').textContent=failures.length?Language.text('Layout warning: {panels}. Some content needs scrolling at this size. You can still apply this font.',{panels:failures.join(', ')}):Language.text('Playlist and all nine tabs fit this screen.');
       return Boolean(checked);
     }
-    function result(s){el('toolsMessage').textContent=s;el('toolsMessage').hidden=!s;}
+    function result(s){el('toolsMessage').textContent=Language.text(s);el('toolsMessage').hidden=!s;}
     async function edit(patch,success){
       if(locked||!canEdit())return;
       try{await save({...plan(),...patch},false,success);result(success);}

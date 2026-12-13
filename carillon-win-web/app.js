@@ -1,5 +1,6 @@
 'use strict';
-(() => {
+(async () => {
+  await Language.ready;
   const $ = id => document.getElementById(id);
   const S = BellSchedule, player=$('player'), starter='@starter';
   let db, plan, revision=0, media=new Map(), ambiguous=new Set(), activeUrl='';
@@ -16,8 +17,8 @@
   function showResults(){
     if(!checkMode||!plan||!plan.checkpoints)return;
     const result=Overnight.describe(plan,observations,armed);
-    $('checkSummary').textContent=result.summary+' Timer interruptions detected: '+gapCount+'.';
-    $('runCheck').textContent='Start a new check and replace these results';
+    $('checkSummary').textContent=result.summary+' '+Language.text('{number} timer interruptions detected.',{number:gapCount});
+    $('runCheck').textContent=Language.text('Start a new check and replace these results');
     $('checkResults').replaceChildren(...result.messages.map(item));
   }
   function noteEvent(event,patch){
@@ -36,7 +37,12 @@
   const fresh = name=>({name,songs:[],rules:[],windows:[]});
   const title = path=>path===starter?'Starter chime':S.title(path);
   const filename = path=>path.replace(/\\/g,'/').split('/').pop().toLowerCase();
-  function status(s){$('state').textContent=s;if(checkMode)$('checkState').textContent=s;}
+  let lastStatus='Ready',statusValues,offlineLabel='Preparing offline access…';
+  function status(s,values){
+    lastStatus=s;statusValues=values;
+    $('state').textContent=Language.text(s,values);
+    if(checkMode)$('checkState').textContent=$('state').textContent;
+  }
   function report(s){status(s);}
   function item(text,at){const li=document.createElement('li');li.textContent=text;if(at!==undefined)li.dataset.at=String(at);return li;}
 
@@ -153,10 +159,10 @@
     if(!plan)return;
     operatorTools.draw();
     if(!$('overlay').hidden&&!$('schedulePanel').hidden)rebuildViewOnly(now,scheduleViewRows);
-    const silenceSource=S.silence(plan,now)||'No active silence';
+    const silenceSource=S.silence(plan,now)||Language.text('No active silence');
     if(silenceSource!==lastSilenceSource){lastSilenceSource=silenceSource;$('silence').textContent=silenceSource;}
     const next=armed?events[cursor]:events.find(e=>e.at>=now.getTime());
-    const nextSource=armed?(next?next.time+' · '+title(next.song.path):'No more bells today'):'Schedule paused';
+    const nextSource=armed?(next?next.time+' · '+(next.song.path===starter?Language.text('Starter chime'):title(next.song.path)):Language.text('No more bells today')):Language.text('Schedule paused');
     if(nextSource!==lastNextSource){lastNextSource=nextSource;$('next').textContent=nextSource;}
     const todayCount=String(todayEventCount),queuedCount=String(armed?Math.max(0,events.length-cursor):0);
     if($('todayCountValue').textContent!==todayCount)$('todayCountValue').textContent=todayCount;
@@ -197,7 +203,7 @@
       .sort((a,b)=>a.group.localeCompare(b.group)||title(a.path).localeCompare(title(b.path)));
   }
   function fillEditor(){
-    dirty=false;$('selectedTitle').textContent=selected?title(selected.path):'Select a song';
+    dirty=false;$('selectedTitle').textContent=selected?(selected.path===starter?Language.text('Starter chime'):title(selected.path)):Language.text('Select a song');
     prepareManual();
     days.forEach((d,i)=>d.checked=!!(selected&&selected.days[i]));
     slots.forEach((t,i)=>t.value=selected&&selected.times[i]||'');
@@ -205,7 +211,7 @@
     $('group').value=selected&&selected.group||'';$('repeat').value=selected&&selected.repeats||1;
     controls();
   }
-  function canLeave(){return !dirty||window.confirm('Discard the unsaved changes to this song?');}
+  function canLeave(){return !dirty||window.confirm(Language.text('Discard the unsaved changes to this song?'));}
   function choose(song){
     if(selected===song)return true;
     if(!canLeave())return false;
@@ -221,22 +227,22 @@
     }
     for(const [name,songs] of groups){
       const box=document.createElement('details'),sum=document.createElement('summary'),count=document.createElement('span');
-      box.open=!collapsed.has(name);sum.textContent=name+' ';count.textContent='/ '+songs.length+(songs.length===1?' song':' songs');
+      box.open=!collapsed.has(name);sum.textContent=name+' ';count.textContent='/ '+Language.text(songs.length===1?'{count} song':'{count} songs',{count:songs.length});
       const lengths=songs.map(lengthOf);if(lengths.every(n=>n!=null))count.textContent+=' · '+duration(lengths.reduce((a,b)=>a+b,0));
       sum.append(count);sum.title=sum.textContent;box.append(sum);
       box.ontoggle=()=>{if(box.isConnected){if(box.open)collapsed.delete(name);else collapsed.add(name);}};
       for(const song of songs){
         const btn=document.createElement('button'),label=document.createElement('span'),length=document.createElement('span');
         btn.song=song;btn.className='songRow';btn.setAttribute('aria-pressed',String(selected===song));
-        label.textContent=title(song.path);label.title=label.textContent;length.textContent=duration(lengthOf(song));btn.append(label,length);
+        label.textContent=song.path===starter?Language.text('Starter chime'):title(song.path);label.title=label.textContent;length.textContent=duration(lengthOf(song));btn.append(label,length);
         btn.onclick=()=>choose(song);btn.ondblclick=()=>{if(selected===song&&!busy)playSelected();};
         box.append(btn);
       }
       fragment.append(box);
     }
-    if(!list.length)fragment.append(item($('search').value?'No matching songs.':'Use Add files to choose songs.'));
+    if(!list.length)fragment.append(item(Language.text($('search').value?'No matching songs.':'Use Add files to choose songs.')));
     $('songGroups').replaceChildren(fragment);
-    const libraryCountSource='('+plan.songs.length+(plan.songs.length===1?' song':' songs')+')';
+    const libraryCountSource='('+Language.text(plan.songs.length===1?'{count} song':'{count} songs',{count:plan.songs.length})+')';
     if(libraryCountSource!==lastLibraryCountSource){lastLibraryCountSource=libraryCountSource;$('libraryCount').textContent=libraryCountSource;}
   }
   function render(){
@@ -269,7 +275,7 @@
     $('linkSelected').disabled=locked||!selected||selected.path===starter||OperatorTools.randomSong(selected);
     const key=selected&&manualKey(selected);
     $('play').disabled=!db||busy||editingLocked||!selected||(savedAudio.has(key)&&!media.has(key));$('pause').disabled=!busy||!player.getAttribute('src');
-    $('stopAudio').disabled=!busy;$('pause').textContent=busy&&player.paused?'Resume playback':'Pause playback';
+    $('stopAudio').disabled=!busy;$('pause').textContent=Language.text(busy&&player.paused?'Resume playback':'Pause playback');
   }
   function stop(msg){
     generation++;armed=false;busy=false;repeats=0;activeEvent=null;player.pause();player.removeAttribute('src');player.load();
@@ -315,7 +321,7 @@
       if(S.silence(plan,new Date())){busy=false;controls();history('Skipped scheduled song during silence: '+title(event.song.path));return;}
       activeEvent=event;player.src=songUrl(event.song,key);activeSong=recordingTitle(event.song,key);repeats=event.song.repeats;
       await player.play();
-      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);status('Playing '+activeSong);history('Played Song: '+activeSong);
+      if(stamp===generation){const started=Date.now();noteEvent(event,{start:started});rememberPlayback(activeSong,started);status('Playing {song}',{song:activeSong});history('Played Song: '+activeSong);
         if(!checkMode){operatorApi.email.clearAlert('scheduled-playback');operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(event.song))operatorApi.email.clearAlert('random-music');}
       }
     }catch(e){if(stamp===generation){noteEvent(event,{error:e.message});activeEvent=null;history('ERROR: '+e.message);status(e.message);busy=false;repeats=0;controls();if(!checkMode){
@@ -364,7 +370,7 @@
       if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl='';}
       const key=manualKey(selected);
       player.src=songUrl(selected,key);player.muted=userMuted;repeats=selected.repeats||1;activeSong=recordingTitle(selected,key);busy=true;controls();
-      await player.play();if(stamp===generation){rememberPlayback(activeSong);status('Playing '+activeSong);history('Played Song: '+activeSong);controls();if(!checkMode){operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(selected))operatorApi.email.clearAlert('random-music');}}
+      await player.play();if(stamp===generation){rememberPlayback(activeSong);status('Playing {song}',{song:activeSong});history('Played Song: '+activeSong);controls();if(!checkMode){operatorApi.email.clearAlert('audio-read');if(OperatorTools.randomSong(selected))operatorApi.email.clearAlert('random-music');}}
     }catch(e){if(stamp===generation){busy=false;repeats=0;status(e.message);history('ERROR: Manual playback failed: '+e.message);controls();}}
   }
   $('play').onclick=playSelected;
@@ -378,7 +384,7 @@
     controls();
   };
   player.ontimeupdate=()=>{$('progress').value=player.duration>0?player.currentTime/player.duration:0;};
-  $('mute').onclick=()=>{userMuted=!userMuted;player.muted=userMuted||!!S.silence(plan,new Date());$('mute').textContent=userMuted?'Unmute':'Mute';};
+  $('mute').onclick=()=>{userMuted=!userMuted;player.muted=userMuted||!!S.silence(plan,new Date());$('mute').textContent=Language.text(userMuted?'Unmute':'Mute');};
   $('volume').oninput=()=>{player.volume=Number($('volume').value)/100;};
   let maintenancePending=false,maintenanceAttempt='';
   let dailyReceipt=null,dailyPending=false,dailyRetryAfter=0;
@@ -504,12 +510,12 @@
     const silence=S.silence(plan,now);
     player.muted=userMuted||!!silence;
     if(silence!==appliedSilence){
-      status(silence?'Silence started: '+silence:'Silence ended; previous manual mute restored');
+      status(silence?'Silence started: {reason}':'Silence ended; previous manual mute restored',{reason:silence});
       appliedSilence=silence;
     }
     if(silence&&busy&&repeats){
       noteEvent(activeEvent,{error:'Interrupted by silence window'});generation++;activeEvent=null;
-      player.pause();busy=false;repeats=0;status('Stopped for silence: '+activeSong);
+      player.pause();busy=false;repeats=0;status('Stopped for silence: {song}',{song:activeSong});
       history('Stopped '+activeSong+' during silence: '+silence);controls();
     }
     if(!checkMode&&!silenceNoticePending&&mono>=silenceRetryAfter){
@@ -523,7 +529,7 @@
           silenceSignature=signature;if(notice)history(notice);
         }).catch(error=>{
           silenceRetryAfter=performance.now()+1000;
-          status('Could not record the silence notice. '+error.message);
+          status(Language.text('Could not record the silence notice.')+' '+error.message);
         }).finally(()=>{silenceNoticePending=false;});
       }
     }
@@ -623,7 +629,7 @@
     $('fileMenu').open=false;
     document.querySelectorAll('.dialog section').forEach(s=>s.hidden=s.id!==panel);
     const tab=admin.select(panel);
-    $('panelTitle').textContent=tab?'Administration':label;
+    $('panelTitle').textContent=tab?Language.text('Administration'):label;
     if(panel==='databasePanel'){relinkRemaining();databaseList().catch(e=>$('dbMessage').textContent=e.message);}
     if(panel==='schedulePanel')rebuildViewOnly();
     if(panel==='themePanel')applyTheme(plan.theme);
@@ -635,13 +641,13 @@
     const rows=remaining?today.filter(event=>event.kind==='silence'?event.endAt>now.getTime():event.at>=now.getTime()):today;
     if(remaining!==scheduleRenderedView){
       scheduleRenderedView=remaining;
-      $('scheduleViewNote').textContent=remaining?'Upcoming songs and active or upcoming silence periods.':'All scheduled songs and silence periods for today.';
+      $('scheduleViewNote').textContent=Language.text(remaining?'Upcoming songs and active or upcoming silence periods.':'All scheduled songs and silence periods for today.');
     }
     const labels=rows.length?rows.map(event=>{
-      if(event.kind!=='silence')return event.time+' · '+title(event.song.path);
-      const continuation=[event.continuesBefore?'continues from yesterday':'',event.continuesAfter?'continues tomorrow':''].filter(Boolean).join('; ');
-      return event.time+' – '+event.endTime+' · Silence: '+event.label+(continuation?' ('+continuation+')':'');
-    }):[remaining?'No remaining songs or silence periods today.':'No scheduled songs or silence periods today.'];
+      if(event.kind!=='silence')return event.time+' · '+(event.song.path===starter?Language.text('Starter chime'):title(event.song.path));
+      const continuation=[event.continuesBefore?Language.text('continues from yesterday'):'',event.continuesAfter?Language.text('continues tomorrow'):''].filter(Boolean).join('; ');
+      return event.time+' – '+event.endTime+' · '+Language.text('Silence')+': '+event.label+(continuation?' ('+continuation+')':'');
+    }):[Language.text(remaining?'No remaining songs or silence periods today.':'No scheduled songs or silence periods today.')];
     const renderedRows=JSON.stringify(labels);
     if(renderedRows!==scheduleRenderedRows){scheduleRenderedRows=renderedRows;$('today').replaceChildren(...labels.map(item));}
   }
@@ -673,7 +679,7 @@
   };
   $('cancelEdit').onclick=()=>{fillEditor();status('Edits canceled.');};
   $('deleteSong').onclick=async()=>{
-    if(!selected||armed||busy||editingLocked||!confirm('Delete '+title(selected.path)+' from this playlist?'))return;
+    if(!selected||armed||busy||editingLocked||!confirm(Language.text('Delete {song} from this playlist?',{song:title(selected.path)})))return;
     try{editingLocked=true;controls();await save({...plan,songs:plan.songs.filter(s=>s!==selected)},false,'Playlist entry removed: '+title(selected.path));status('Song removed from the playlist.');}
     catch(e){status(e.message);}finally{editingLocked=false;controls();}
   };
@@ -700,7 +706,7 @@
   }
   function copyFailure(file,error){
     const reason=error.name==='QuotaExceededError'?'Browser storage is full':error.message;
-    return 'Could not save '+file.name+' ('+reason+'). Add the remaining files again after resolving this.';
+    return Language.text('Could not save {file} ({reason}). Add the remaining files again after resolving this.',{file:file.name,reason:Language.text(reason)});
   }
   $('files').onchange=async e=>{
     const files=Array.from(e.target.files).filter(f=>f.size&&f.name.toLowerCase().endsWith('.mp3'));
@@ -715,7 +721,7 @@
           ambiguous.add(key);continue;
         }
         if(!old){
-          status('Saving MP3 '+(saved+1)+' of '+files.length+' in this Windows browser…');
+          status('Saving MP3 {index} of {count} in this Windows browser…',{index:saved+1,count:files.length});
           try{await keepRecording(key,file);}catch(error){failure=copyFailure(file,error);break;}
         }
         saved++;
@@ -729,8 +735,8 @@
       }
       if(added.length){await save({...plan,songs},false,'Added '+added.length+' playlist entries.');selected=added[0].song;fillEditor();renderSongs();}
       else prepareManual();
-      status(saved+' kept for restart.'+(failure?' '+failure:'')+
-        (ambiguous.size?' Duplicate filenames can be linked individually in Database.':''));
+      status(Language.text('{count} kept for restart.',{count:saved})+(failure?' '+failure:'')+
+        (ambiguous.size?' '+Language.text('Duplicate filenames can be linked individually in Database.'):''));
     }catch(error){status(error.message);}finally{editingLocked=false;controls();}
   };
   $('runCheck').onclick=async()=>{
@@ -746,7 +752,7 @@
       if(stamp!==generation)return;
       armed=true;busy=!player.ended;repeats=0;previous=Date.now();previousTick=performance.now();
       rebuild();history('Overnight check started');showResults();
-      status('Check running. First scheduled chime at '+new Date(next.checkpoints[0]).toLocaleTimeString()+'.');
+      status('Check running. First scheduled chime at {time}.',{time:new Date(next.checkpoints[0]).toLocaleTimeString(document.documentElement.lang)});
     }catch(e){if(stamp===generation){stop('Could not start check. '+e.message);}}
     finally{startingCheck=false;controls();}
   };
@@ -756,17 +762,17 @@
     const choices=new Map(entries.map(entry=>[entry.id,entry.name]));
     choices.set(dbId,plan.name);
     $('databaseList').replaceChildren(...Array.from(choices,([id,name])=>{
-      const option=document.createElement('option');option.value=id;option.textContent=name+(id===dbId?' (open)':'');return option;
+      const option=document.createElement('option');option.value=id;option.textContent=name+(id===dbId?' '+Language.text('(open)'):'');return option;
     }));
     $('databaseList').value=dbId;
-    $('linkHint').textContent=selected?'Selected song: '+selected.path:'Select a song in the playlist first.';
+    $('linkHint').textContent=selected?Language.text('Selected song:')+' '+selected.path:Language.text('Select a song in the playlist first.');
     $('linkSelected').disabled=armed||busy||!selected||selected.path===starter||OperatorTools.randomSong(selected);
-    $('dbMessage').textContent=armed?'Stop the schedule before changing databases.':'';
+    $('dbMessage').textContent=armed?Language.text('Stop the schedule before changing databases.') :'';
   }
   async function databaseAction(action,messageId='dbMessage'){
     if(armed||busy||editingLocked||!canLeave())return;
     try{editingLocked=true;controls();await action();}
-    catch(e){$(messageId).textContent=e.message;}
+    catch(e){$(messageId).textContent=Language.text(e.message);}
     finally{editingLocked=false;controls();}
   }
   async function switchDatabase(entry){
@@ -774,7 +780,7 @@
     location.reload();
   }
   async function installPlan(next){
-    if(operatorTools.pending()&&!window.confirm('Discard pending Administration edits and open this database?'))return;
+    if(operatorTools.pending()&&!window.confirm(Language.text('Discard pending Administration edits and open this database?')))return;
     const id=await ChurchStore.newDatabase(next);
     await switchDatabase({id,name:next.name});
   }
@@ -783,24 +789,24 @@
   $('analysisFile').onchange=e=>{
     const file=e.target.files[0];e.target.value='';if(!file)return;
     databaseAction(async()=>{
-      $('sourceReport').textContent='Analyzing '+file.name+'…';
+      $('sourceReport').textContent=Language.text('Analyzing {file}…',{file:file.name});
       try{await ChurchDatabase.load(file,text=>$('sourceReport').textContent=text);}
-      catch(error){$('sourceReport').textContent=file.name+' — '+error.message;}
+      catch(error){$('sourceReport').textContent=file.name+' — '+Language.text(error.message);}
     });
   };
   $('saveAnalysis').onclick=()=>{
     const body=$('sourceReport').textContent;
-    if(!body){$('dbMessage').textContent='Analyze a source database first.';return;}
+    if(!body){$('dbMessage').textContent=Language.text('Analyze a source database first.');return;}
     const url=URL.createObjectURL(new Blob([body],{type:'text/plain'})),a=document.createElement('a');
     a.href=url;a.download='Carillon-database-conversion-report.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   };
   $('databaseFile').onchange=e=>{
     const file=e.target.files[0];e.target.value='';if(!file)return;
     databaseAction(async()=>{
-      importPreview=null;$('dbPreview').hidden=true;$('dbMessage').textContent='Reading '+file.name+'…';
+      importPreview=null;$('dbPreview').hidden=true;$('dbMessage').textContent=Language.text('Reading {file}…',{file:file.name});
       importPreview=await ChurchDatabase.load(file);
-      $('dbSummary').textContent=importPreview.name+' · '+importPreview.songs.length+' playlist entries · '+importPreview.rules.filter(r=>r.enabled!==false).length+' enabled silence windows';
-      $('dbPreview').hidden=false;$('dbMessage').textContent='Ready to open a local copy. Your current database stays in the list.';
+      $('dbSummary').textContent=importPreview.name+' · '+Language.text('{count} playlist entries',{count:importPreview.songs.length})+' · '+Language.text('{count} enabled silence windows',{count:importPreview.rules.filter(r=>r.enabled!==false).length});
+      $('dbPreview').hidden=false;$('dbMessage').textContent=Language.text('Ready to open a local copy. Your current database stays in the list.');
     });
   };
   $('discardImport').onclick=()=>{importPreview=null;$('dbPreview').hidden=true;$('dbMessage').textContent='';};
@@ -810,9 +816,9 @@
     if(name)databaseAction(()=>installPlan({...fresh(name),playlistVersion:1}));
   };
   $('switchDb').onclick=()=>databaseAction(async()=>{
-    const id=$('databaseList').value;if(id===dbId){$('dbMessage').textContent='This database is already open.';return;}
+    const id=$('databaseList').value;if(id===dbId){$('dbMessage').textContent=Language.text('This database is already open.');return;}
     const entry=await ChurchStore.get(catalog,'entries',id);if(!entry)throw Error('This database is unavailable.');
-    if(operatorTools.pending()&&!window.confirm('Discard pending Administration edits and open this database?'))return;
+    if(operatorTools.pending()&&!window.confirm(Language.text('Discard pending Administration edits and open this database?')))return;
     await switchDatabase(entry);
   });
   function relinkPaths(){
@@ -826,33 +832,33 @@
     const missing=relinkPaths().filter(path=>!recordingAvailable(path)),remaining=missing.length;
     const unique=[...new Set(missing)].sort((a,b)=>a.localeCompare(b));
     $('relinkMissing').hidden=!remaining;
-    $('relinkMissingSummary').textContent='Show missing recordings ('+unique.length+')';
+    $('relinkMissingSummary').textContent=Language.text('Show missing recordings')+' ('+unique.length+')';
     $('relinkMissingPaths').replaceChildren(...unique.map(item));
-    return remaining+' playlist '+(remaining===1?'entry still needs':'entries still need')+' a recording.';
+    return Language.text(remaining===1?'{count} playlist entry still needs a recording.':'{count} playlist entries still need a recording.',{count:remaining});
   }
   function renderRelinkChoices(choices){
     const area=$('relinkChoices');
     area.replaceChildren();area.hidden=!choices.length;
     if(!choices.length)return;
     const heading=document.createElement('p');
-    heading.textContent='Check these matches before linking. The original database path is shown above each choice.';
+    heading.textContent=Language.text('Check these matches before linking. The original database path is shown above each choice.');
     area.append(heading);
     for(const {path,files} of choices){
       if(recordingAvailable(path))continue;
       const row=document.createElement('div'),label=document.createElement('label');
       const select=document.createElement('select'),button=document.createElement('button');
       label.textContent=path;label.append(select);
-      select.add(new Option('Choose the correct MP3',''));
+      select.add(new Option(Language.text('Choose the correct MP3'),''));
       files.forEach((file,i)=>select.add(new Option(file.webkitRelativePath||file.name,String(i))));
-      button.type='button';button.textContent='Link this recording';
+      button.type='button';button.textContent=Language.text('Link this recording');
       button.onclick=()=>{
-        if(select.value===''){$('relinkMessage').textContent='Choose a recording first.';return;}
+        if(select.value===''){$('relinkMessage').textContent=Language.text('Choose a recording first.');return;}
         const file=files[Number(select.value)];
         databaseAction(async()=>{
           if(!recordingAvailable(path))await keepRecording(MusicRelink.key(path),file);
           row.remove();area.hidden=area.children.length===1;
           await prepareManual();
-          $('relinkMessage').textContent='Recording linked and kept for restart. '+relinkRemaining();
+          $('relinkMessage').textContent=Language.text('Recording linked and kept for restart.')+' '+relinkRemaining();
         },'relinkMessage');
       };
       row.append(label,button);area.append(row);
@@ -869,25 +875,25 @@
     databaseAction(async()=>{
       const message=$('relinkMessage');
       if(folder&&picked.length&&!picked.some(file=>file.webkitRelativePath)){
-        message.textContent='The browser returned individual files instead of a folder. No recordings were changed.';
+        message.textContent=Language.text('The browser returned individual files instead of a folder. No recordings were changed.');
         return;
       }
       renderRelinkChoices([]);
-      if(!files.length){message.textContent='No MP3 files were found in that selection. '+relinkRemaining();return;}
+      if(!files.length){message.textContent=Language.text('No MP3 files were found in that selection.')+' '+relinkRemaining();return;}
       const {matches,choices}=MusicRelink.analyze(relinkPaths(),files,recordingAvailable);
       let linked=0, failure='';
       for(const {path,file} of matches){
-        message.textContent='Copying matching recording '+(linked+1)+' of '+matches.length+' to this Windows browser…';
+        message.textContent=Language.text('Copying matching recording {index} of {count} to this Windows browser…',{index:linked+1,count:matches.length});
         try{await keepRecording(MusicRelink.key(path),file);linked++;}
         catch(error){
           const reason=error.name==='QuotaExceededError'?'Browser storage is full':error.message;
-          failure=' Could not copy '+file.name+' ('+reason+'). Fix the problem, then select this folder again.';break;
+          failure=' '+Language.text('Could not copy {file} ({reason}). Fix the problem, then select this folder again.',{file:file.name,reason:Language.text(reason)});break;
         }
       }
       renderRelinkChoices(choices);
       await prepareManual();
-      message.textContent=linked+' '+(linked===1?'recording':'recordings')+' linked and kept for restart. '+relinkRemaining()+
-        (choices.length?' Check the suggested matches below.':'')+failure;
+      message.textContent=Language.text(linked===1?'{count} recording linked and kept for restart.':'{count} recordings linked and kept for restart.',{count:linked})+' '+relinkRemaining()+
+        (choices.length?' '+Language.text('Check the suggested matches below.'):'')+failure;
     },'relinkMessage');
   }
   $('relinkFolder').onchange=relinkSelection;
@@ -898,14 +904,14 @@
       if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))throw Error('Choose an MP3 recording.');
       const key=MusicRelink.key(song.path);
       try{await keepRecording(key,file);}catch(error){throw Error(copyFailure(file,error));}
-      prepareManual();relinkRemaining();$('dbMessage').textContent='Recording linked to '+song.path+' and kept for restart.';
+      prepareManual();relinkRemaining();$('dbMessage').textContent=Language.text('Recording linked to {song} and kept for restart.',{song:song.path});
     });
   };
   $('exportDb').onclick=()=>databaseAction(async()=>{
     const blob=await ChurchDatabase.exportFile(plan),url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=(plan.name.replace(/[^a-z0-9 ._-]/gi,'_')||'Carillon')+'.db';
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    $('dbMessage').textContent='Schedule copy prepared. Save the .db file in Files or Downloads.';
+    $('dbMessage').textContent=Language.text('Schedule copy prepared. Save the .db file in Files or Downloads.');
   });
   function resumeHint(){
     const pending=localStorage.getItem('carillon-win.resume.'+dbId)==='on'&&!armed;
@@ -1020,9 +1026,9 @@
       for(const file of files){
         if(!file.size||!file.name.toLowerCase().endsWith('.mp3'))continue;
         try{await keepRecording(poolPrefix(folder)+filename(file.name),file);kept++;}
-        catch(error){throw Error(kept+' recordings kept. '+copyFailure(file,error)+' Collection settings were not changed; retry after correcting the problem.');}
+        catch(error){throw Error(Language.text('{count} recordings kept.',{count:kept})+' '+copyFailure(file,error)+' '+Language.text('Collection settings were not changed; retry after correcting the problem.'));}
       }
-      return kept+' kept for restart.';
+      return Language.text('{count} kept for restart.',{count:kept});
     }
   };
   operatorApi.email=CarillonEmail.init(operatorApi);
@@ -1043,7 +1049,7 @@
     }
     const stored=await read('profile','current');if(stored){plan=stored.plan;revision=stored.revision;}
     if(!checkMode){
-      if(!stored)plan=fresh('My organization');
+      if(!stored)plan=fresh(Language.text('My organization'));
       if(!plan.playlistVersion && !plan.songs.length)plan.songs.push(starterSong());
       plan.playlistVersion=1;
       const pending=await read('profile','emailConnectionPending');
@@ -1103,7 +1109,19 @@
     };
     if(!('serviceWorker' in navigator))throw Error('Offline mode unavailable.');
     await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
-    const channel=new MessageChannel();channel.port1.onmessage=e=>{checkReady=e.data.ready;controls();$('offline').textContent=e.data.ready?'Ready to open offline on this device.':'Offline setup incomplete.';};reg.active.postMessage('check',[channel.port2]);
+    const channel=new MessageChannel();channel.port1.onmessage=e=>{checkReady=e.data.ready;controls();offlineLabel=e.data.ready?'Ready to open offline on this device.':'Offline setup incomplete.';$('offline').textContent=Language.text(offlineLabel);};reg.active.postMessage('check',[channel.port2]);
   }
-  init().catch(e=>{if(checkMode){$('overnight').hidden=false;status(e.message);}report(e.message);$('offline').textContent='Setup incomplete.';});
+  document.addEventListener('app-language',()=>{
+    $('offline').textContent=Language.text(offlineLabel);
+    status(lastStatus,statusValues);
+    if(!plan||checkMode)return;
+    // Refresh captions without resetting edited fields or rebuilding the playing schedule.
+    $('mute').textContent=Language.text(userMuted?'Unmute':'Mute');
+    $('pause').textContent=Language.text(busy&&player.paused?'Resume playback':'Pause playback');
+    if(!selected||selected.path===starter)$('selectedTitle').textContent=Language.text(selected?'Starter chime':'Select a song');
+    renderSongs();
+    scheduleRenderedView=null;
+    lastSecond='';refresh(new Date());
+  });
+  init().catch(e=>{if(checkMode){$('overnight').hidden=false;status(e.message);}report(e.message);offlineLabel='Setup incomplete.';$('offline').textContent=Language.text(offlineLabel);});
 })();

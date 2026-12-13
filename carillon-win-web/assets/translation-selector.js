@@ -1,90 +1,82 @@
-(function () {
-  'use strict';
+'use strict';
+// The page supplies the English defaults. Bind only the original interface text,
+// before the database adds names, recordings, or addresses to the page.
+const Language=(()=>{
+  const picker=document.getElementById('languagePicker');
+  const codes=new Set(Array.from(picker.options,option=>option.value));
+  const preference='carillon-win-web.language';
+  let strings={},request=0;
+  function text(key,values){
+    const result=Object.hasOwn(strings,key)?strings[key]:key;
+    return values?result.replace(/\{(\w+)\}/g,(token,name)=>Object.hasOwn(values,name)?values[name]:token):result;
+  }
 
-  var languageCodeAliases = {
-    iw: 'he',
-    jw: 'jv',
-    tl: 'fil'
-  };
-
-  var englishNameOverrides = {
-    'zh-CN': 'Chinese, Simplified',
-    'zh-TW': 'Chinese, Traditional'
-  };
-
-  var englishLanguageNames = typeof Intl.DisplayNames === 'function'
-    ? new Intl.DisplayNames(['en'], { type: 'language' })
-    : null;
-
-  function getEnglishLanguageName(languageCode) {
-    if (englishNameOverrides[languageCode]) {
-      return englishNameOverrides[languageCode];
+  const labels=[];
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    const node=walker.currentNode,key=node.data.trim();
+    if(!/[a-z]/i.test(key)||node.parentElement.closest('script,noscript,[translate=no]'))continue;
+    const source=node.data;
+    const product='Westminster Chimes and Carillon Bells';
+    if(key.includes(product)){
+      labels.push(()=>{node.data=text(key.replace(product,'{app}'),{app:product});});
+      continue;
     }
-
-    if (!englishLanguageNames) {
-      return languageCode;
-    }
-
-    try {
-      return englishLanguageNames.of(languageCodeAliases[languageCode] || languageCode) || languageCode;
-    } catch (error) {
-      return languageCode;
+    labels.push(()=>{if(node.isConnected)node.data=source.replace(key,()=>text(key));});
+  }
+  for(const el of document.querySelectorAll('[title],[aria-label],[placeholder]')){
+    for(const name of ['title','aria-label','placeholder']){
+      const key=el.getAttribute(name);
+      if(!key)continue;
+      const slot=key.match(/^Play time (\d+)$/);
+      labels.push(()=>el.setAttribute(name,slot?text('Play time {number}',{number:slot[1]}):text(key)));
     }
   }
 
-  function addBilingualLanguageLabels() {
-    document.querySelectorAll('.gtranslate_wrapper a[data-gt-lang]').forEach(function (languageLink) {
-      if (languageLink.dataset.bilingualLabel === 'true') {
+  let initial;
+  try{initial=localStorage.getItem(preference);}catch{/* Browser storage may be disabled. */}
+  if(!codes.has(initial)){
+    initial='en';
+    for(const tag of navigator.languages?.length?navigator.languages:[navigator.language]){
+      try{
+        const locale=new Intl.Locale(tag);
+        const code=locale.language==='zh'?(locale.maximize().script==='Hant'?'zh-TW':'zh-CN'):
+          locale.language==='fil'?'tl':locale.language;
+        if(codes.has(code)){initial=code;break;}
+      }catch{/* Try the next browser preference. */}
+    }
+  }
+
+  async function select(code,save){
+    const current=++request;
+    let next={};
+    try{
+      const response=await fetch('languages/'+code+'.json',{signal:AbortSignal.timeout(5000)});
+      if(!response.ok)throw Error();
+      next=await response.json();
+      if(!next?.Language||!next.Save)throw Error();
+    }catch{
+      if(current!==request)return;
+      if(save){
+        picker.value=document.documentElement.lang;
+        document.getElementById('state').textContent=text('Unable to open the language file. Please try again when online.');
         return;
       }
-
-      var languageCode = languageLink.dataset.gtLang;
-      var nativeName = languageLink.textContent.trim();
-      var englishName = getEnglishLanguageName(languageCode);
-      var label = englishName.toLocaleLowerCase('en') === nativeName.toLocaleLowerCase('en')
-        ? englishName
-        : englishName + ' (' + nativeName + ')';
-      var flagImage = languageLink.querySelector('img');
-
-      languageLink.dataset.bilingualLabel = 'true';
-      languageLink.setAttribute('aria-label', label);
-      languageLink.replaceChildren(
-        flagImage ? flagImage.cloneNode(true) : document.createTextNode(''),
-        document.createTextNode(label)
-      );
-    });
-
-    document.querySelectorAll('.gtranslate_wrapper .gt_options').forEach(function (languageList) {
-      var currentOrder = Array.from(languageList.children).filter(function (item) {
-        return item.matches('a[data-gt-lang]');
-      });
-      var alphabeticalOrder = currentOrder.slice().sort(function (firstLanguage, secondLanguage) {
-        return firstLanguage.textContent.trim().localeCompare(secondLanguage.textContent.trim(), 'en');
-      });
-      var orderChanged = alphabeticalOrder.some(function (languageLink, index) {
-        return languageLink !== currentOrder[index];
-      });
-
-      if (orderChanged) {
-        alphabeticalOrder.forEach(function (languageLink) {
-          languageList.appendChild(languageLink);
-        });
-      }
-    });
-  }
-
-  window.addEventListener('load', function () {
-    var wrapper = document.querySelector('.gtranslate_wrapper');
-
-    if (!wrapper) {
-      return;
+      code='en';next={};
     }
-
-    new MutationObserver(addBilingualLanguageLabels).observe(wrapper, {
-      childList: true,
-      subtree: true
-    });
-
-    addBilingualLanguageLabels();
-  });
-}());
+    if(current!==request)return;
+    strings=next;
+    document.documentElement.dir=['ar','fa','he','ps','ur'].includes(code)?'rtl':'ltr';
+    document.documentElement.lang=picker.value=code;
+    for(const apply of labels)apply();
+    if(save){
+      try{localStorage.setItem(preference,code);}catch{/* Keep the selection for this session. */}
+      document.dispatchEvent(new Event('app-language'));
+    }
+  }
+  picker.value=initial;
+  picker.disabled=true;
+  const ready=select(initial,false).finally(()=>{picker.disabled=false;});
+  picker.onchange=()=>select(picker.value,true);
+  return {text,ready};
+})();

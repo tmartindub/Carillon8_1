@@ -87,6 +87,8 @@ for(const step of ['initial','PageDown','resize','fullscreen','End','Home','coll
     const list=document.getElementById('songs'),box=list.getBoundingClientRect();
     const rows=[...list.querySelectorAll('summary,details[open] .songRow')].map(e=>e.getBoundingClientRect());
     const visible=rows.filter(r=>r.bottom>box.top+1&&r.top<box.bottom-1);
+    const target=Math.floor(box.height/Math.max(24,1.65*parseFloat(getComputedStyle(list).fontSize)));
+    if(visible.length<Math.min(rows.length,target))throw Error('The Songs grid wastes vertical space');
     return {top:visible[0].top-box.top,bottom:Math.min(rows.at(-1).bottom,box.bottom)-visible.at(-1).bottom,
       offset:list.scrollTop,remaining:list.scrollHeight-list.clientHeight-list.scrollTop};
   });

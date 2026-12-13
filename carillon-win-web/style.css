@@ -309,7 +309,7 @@ small {
   border:0;
   border-radius:0;
   width:100%;
-  padding:.38rem .6rem;
+  padding:.16rem .6rem;
 }
 .songRow[aria-pressed=true] {
   background:#dcebf4;
@@ -320,7 +320,7 @@ small {
 }
 #songs summary {
   cursor:pointer;
-  padding:.32rem .1rem;
+  padding:.16rem .1rem;
   font-weight:600;
 }
 #songs summary span {
@@ -329,10 +329,11 @@ small {
 }
 /* Share the viewport between whole rows, including collapsed group headings. */
 #songGroups {
-  --visible-rows:max(1,round(down,100cqh / max(30px,2.2rem),1));
+  --visible-rows:max(1,round(down,100cqh / max(24px,1.6rem),1));
   --song-height:calc(100cqh / var(--visible-rows));
 }
 #songs :is(summary,.songRow) {
+  min-height:24px;
   scroll-snap-align:start;
   outline-offset:-2px;
 }
@@ -341,18 +342,11 @@ small {
     height:var(--song-height);
     padding-block:0;
   }
-  #songs summary {
-    line-height:var(--song-height);
+  #songs summary {line-height:var(--song-height);}
+  #songs summary,#songs .songRow span:first-child {
     white-space:nowrap;
     overflow:hidden;
     text-overflow:ellipsis;
-  }
-  #songs .songRow span:first-child {
-    display:-webkit-box;
-    -webkit-box-orient:vertical;
-    -webkit-line-clamp:2;
-    line-height:1.1;
-    overflow:hidden;
   }
 }
 .pager {
@@ -803,13 +797,3 @@ body.carillonBlackout {
   .silenceTimes {grid-template-columns:1fr;}
   .silenceDays>div {grid-template-columns:repeat(4,minmax(0,1fr));}
 }
-
-/* Reserve the desktop sidebar bottom for the floating language selector. */
-@media (min-width:711px) {
-  aside {padding-bottom:74px;}
-  .gtranslate_wrapper #gt_float_wrapper {left:.6rem!important;right:auto!important;bottom:.4rem!important;max-width:calc(clamp(142px,12.4vw,198px) - 1.2rem);}
-  .gtranslate_wrapper .gt_float_switcher {max-width:100%;font-size:14px;}
-}
-
-/* Keep the floating language selector beneath modal dialogs. */
-.gtranslate_wrapper #gt_float_wrapper {z-index:4!important;}
