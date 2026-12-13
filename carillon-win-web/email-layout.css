@@ -30,6 +30,11 @@
 #reportsPanel #emailMoreOptions,#reportsPanel #emailConnectionSetup {margin:0;}
 #reportsPanel .emailField {min-width:0;}
 #reportsPanel .emailField label {margin-top:0;}
+/* Translated words and injected wrappers must grow within their own column. */
+#reportsPanel :is(label,button,summary,legend,h3,h4,p,a) {overflow-wrap:anywhere;word-break:normal;}
+#reportsPanel button {min-width:0;max-width:100%;white-space:normal;height:auto;}
+#reportsPanel .emailGrid>*,#reportsPanel .emailOperating>* {min-width:0;}
+#reportsPanel .emailActions :is(strong,span),#reportsPanel label :is(span,font) {min-width:0;max-width:100%;}
 
 @media (min-width:1000px) {
   #emailHomePage {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.7rem .8rem;align-items:start;}

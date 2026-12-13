@@ -38,3 +38,28 @@
 #pageHeader .topActions .toggle {display:inline-flex;align-items:center;gap:max(8px,.55rem);}
 #pageHeader .topActions .toggle input {flex:none;margin:0;}
 #pageHeader #uptime {display:flex;align-items:baseline;justify-content:flex-end;gap:.35rem;}
+
+/* Explicit groups keep translated labels separate without relying on spaces. */
+#count {display:flex;align-items:baseline;flex-wrap:wrap;gap:.15em .4em;}
+#count .countGroup {display:inline-flex;align-items:baseline;gap:.3em;min-width:0;}
+#count .countGroup>span {min-width:0;overflow-wrap:anywhere;}
+#count .countSeparator {flex:none;}
+#operator .buttons {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;white-space:normal;min-width:0;}
+#operator .buttons button {flex:0 1 auto;width:auto;min-height:32px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+#operator .playerRow {flex-wrap:wrap;min-width:0;}
+#operator .playerRow>div:last-child {flex:1 1 9rem;min-width:0;}
+#operator .transport>div {min-width:0;}
+#operator .volume>div {flex-wrap:wrap;min-width:0;}
+#operator .volume input {flex:1 1 5rem;width:auto;max-width:100%;}
+#operator .volume button {flex:0 1 auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+#operator .paneTitle {flex-wrap:wrap;gap:.4rem;}
+#operator .paneTitle>div {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;max-width:100%;}
+#operator .songActions button,#pageHeader .topActions button {width:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+#pageHeader .topActions .toggle {white-space:normal;min-width:0;max-width:100%;}
+#pageHeader #armLabel {min-width:0;overflow-wrap:anywhere;line-height:1.2;}
+#operator nav button {white-space:normal;overflow-wrap:anywhere;}
+#operator footer {flex-wrap:wrap;min-width:0;gap:.3rem .75rem;}
+#operator footer>span {min-width:0;overflow-wrap:anywhere;}
+#count #todayCountValue,#count #queuedCountValue {flex:none;}
+#operator .songsPane {overflow:auto;}
+#operator .songViewport {min-height:6rem;}

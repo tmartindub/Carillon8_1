@@ -40,7 +40,7 @@
   function report(s){status(s);}
   function item(text,at){const li=document.createElement('li');li.textContent=text;if(at!==undefined)li.dataset.at=String(at);return li;}
 
-  let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null,emailConnection;
+  let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null,emailConnection,lastPlaybackLanguage=null;
   const savedAudio=new Map();
   function read(store,key){
     return new Promise((ok,no)=>{
@@ -89,15 +89,23 @@
     }
     render();
   }
-  function showLastPlayback(){
-    const name=$('lastPlayed'),when=$('lastPlayedTime');
-    name.textContent=lastPlayback?.name||'—';
+  function showLastPlayback(language){
+    if(language===undefined){
+      try{
+        const requested=document.documentElement.lang||navigator.language,browser=navigator.language||'';
+        language=Intl.getCanonicalLocales(!requested.includes('-')&&browser.toLowerCase().startsWith(requested.toLowerCase()+'-')?browser:requested)[0];
+      }catch(error){/* Use the browser locale for an invalid language tag. */}
+    }
+    lastPlaybackLanguage=language;
+    const name=$('lastPlayed'),when=$('lastPlayedTime'),nameText=lastPlayback?.name||'—';
+    if(name.textContent!==nameText)name.textContent=nameText;
     when.hidden=!lastPlayback;
-    if(!lastPlayback){when.removeAttribute('datetime');when.textContent='';return;}
-    const date=new Date(lastPlayback.at);
+    if(!lastPlayback){when.removeAttribute('datetime');if(when.textContent)when.textContent='';return;}
+    const date=new Date(lastPlayback.at),hour12=new Intl.DateTimeFormat(language,{hour:'numeric'}).resolvedOptions().hour12;
+    const time=date.toLocaleTimeString(hour12?language:'en-GB',{hour:hour12?'numeric':'2-digit',minute:'2-digit',second:'2-digit',hour12});
     when.dateTime=date.toISOString();
-    when.textContent=date.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
-    when.title=date.toLocaleString();
+    if(when.textContent!==time)when.textContent=time;
+    when.title=date.toLocaleDateString(language)+' '+time;
   }
   function rememberPlayback(name,at=Date.now()){
     if(checkMode)return;
@@ -134,8 +142,14 @@
   }
   function refresh(now){
     let language;
-    try{language=Intl.getCanonicalLocales(document.documentElement.lang||navigator.language)[0];}catch(error){/* Use the browser locale for an invalid language tag. */}
-    const clock=now.toLocaleDateString(language,{weekday:'long',month:'numeric',day:'numeric',year:'numeric'})+'  '+now.toLocaleTimeString(language);if(clock===lastSecond)return;lastSecond=clock;$('clock').textContent=clock;
+    try{
+      const requested=document.documentElement.lang||navigator.language,browser=navigator.language||'';
+      language=Intl.getCanonicalLocales(!requested.includes('-')&&browser.toLowerCase().startsWith(requested.toLowerCase()+'-')?browser:requested)[0];
+    }catch(error){/* Use the browser locale for an invalid language tag. */}
+    const hour12=new Intl.DateTimeFormat(language,{hour:'numeric'}).resolvedOptions().hour12;
+    const time=now.toLocaleTimeString(hour12?language:'en-GB',{hour:hour12?'numeric':'2-digit',minute:'2-digit',second:'2-digit',hour12});
+    const clock=now.toLocaleDateString(language,{weekday:'long',month:'numeric',day:'numeric',year:'numeric'})+'  '+time;if(clock===lastSecond)return;lastSecond=clock;$('clock').textContent=clock;
+    if(language!==lastPlaybackLanguage)showLastPlayback(language);
     if(!plan)return;
     operatorTools.draw();
     if(!$('overlay').hidden&&!$('schedulePanel').hidden)rebuildViewOnly(now,scheduleViewRows);
