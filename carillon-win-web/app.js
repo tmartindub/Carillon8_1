@@ -223,12 +223,12 @@
       const box=document.createElement('details'),sum=document.createElement('summary'),count=document.createElement('span');
       box.open=!collapsed.has(name);sum.textContent=name+' ';count.textContent='/ '+songs.length+(songs.length===1?' song':' songs');
       const lengths=songs.map(lengthOf);if(lengths.every(n=>n!=null))count.textContent+=' · '+duration(lengths.reduce((a,b)=>a+b,0));
-      sum.append(count);box.append(sum);
+      sum.append(count);sum.title=sum.textContent;box.append(sum);
       box.ontoggle=()=>{if(box.isConnected){if(box.open)collapsed.delete(name);else collapsed.add(name);}};
       for(const song of songs){
         const btn=document.createElement('button'),label=document.createElement('span'),length=document.createElement('span');
         btn.song=song;btn.className='songRow';btn.setAttribute('aria-pressed',String(selected===song));
-        label.textContent=title(song.path);length.textContent=duration(lengthOf(song));btn.append(label,length);
+        label.textContent=title(song.path);label.title=label.textContent;length.textContent=duration(lengthOf(song));btn.append(label,length);
         btn.onclick=()=>choose(song);btn.ondblclick=()=>{if(selected===song&&!busy)playSelected();};
         box.append(btn);
       }

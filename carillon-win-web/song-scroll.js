@@ -37,7 +37,8 @@
   track.onpointermove=event=>{if(event.pointerId===pointer)drag(event);};
   track.onlostpointercapture=()=>{pointer=null;};
   track.onkeydown=event=>{
-    const byKey={ArrowDown:40,ArrowUp:-40,PageDown:list.clientHeight,PageUp:-list.clientHeight,Home:-limit,End:limit};
+    const rowHeight=content.querySelector('summary')?.getBoundingClientRect().height||40;
+    const byKey={ArrowDown:rowHeight,ArrowUp:-rowHeight,PageDown:list.clientHeight,PageUp:-list.clientHeight,Home:-limit,End:limit};
     if(!(event.key in byKey))return;
     event.preventDefault();list.scrollTop+=byKey[event.key];
   };

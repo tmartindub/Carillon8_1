@@ -281,6 +281,8 @@ small {
   overflow-y:auto;
   overscroll-behavior:contain;
   scrollbar-width:none;
+  container-type:size;
+  scroll-snap-type:y mandatory;
 }
 #songs::-webkit-scrollbar {display:none;}
 #songScrollbar {
@@ -324,6 +326,34 @@ small {
 #songs summary span {
   font-size:.82rem;
   font-weight:normal;
+}
+/* Share the viewport between whole rows, including collapsed group headings. */
+#songGroups {
+  --visible-rows:max(1,round(down,100cqh / max(30px,2.2rem),1));
+  --song-height:calc(100cqh / var(--visible-rows));
+}
+#songs :is(summary,.songRow) {
+  scroll-snap-align:start;
+  outline-offset:-2px;
+}
+@supports (height:calc(1px * (1px / 1px))) {
+  #songs :is(summary,.songRow) {
+    height:var(--song-height);
+    padding-block:0;
+  }
+  #songs summary {
+    line-height:var(--song-height);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #songs .songRow span:first-child {
+    display:-webkit-box;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    line-height:1.1;
+    overflow:hidden;
+  }
 }
 .pager {
   margin-top:auto;

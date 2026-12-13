@@ -62,4 +62,38 @@ for(const [width,height] of [[1590,900],[1280,800],[1024,680],[768,920]])for(con
   await p.locator('#arm').uncheck();
   console.log('PASS workspace '+width+'x'+height+' '+size+'px normal/fullscreen: aligned schedule fields, reachable actions and play times.');
 }
+// Check the visible edges before interacting with any row, since a click can scroll it into view.
+await p.setViewportSize({width:1590,height:744});
+await p.evaluate(async()=>{
+  const db=await ChurchStore.open(ChurchStore.original),profile=await ChurchStore.get(db,'profile','current');
+  profile.plan.songs=Array.from({length:120},(_,i)=>({
+    ...profile.plan.songs[0],group:'Group '+String(Math.floor(i/10)).padStart(2,'0'),
+    path:'Sample '+String(i).padStart(3,'0')+(i===2?' extended title'.repeat(6):'')+'.mp3'
+  }));
+  await ChurchStore.write(db,['profile'],tx=>tx.objectStore('profile').put(profile,'current'));
+  db.close();
+});
+await p.reload();
+await p.waitForFunction(()=>document.querySelectorAll('.songRow').length===120);
+for(const step of ['initial','PageDown','resize','fullscreen','End','Home','collapse','last','expand','filter']){
+  if(step==='resize')await p.setViewportSize({width:1280,height:800});
+  if(step==='fullscreen')await p.evaluate(()=>{document.documentElement.style.fontSize='20px';return document.documentElement.requestFullscreen();});
+  if(['PageDown','End','Home'].includes(step))await p.locator('#songScrollbar').press(step);
+  if(['collapse','expand'].includes(step))await p.locator('#'+step).click();
+  if(step==='last')await p.locator('[data-jump=last]').click();
+  if(step==='filter')await p.locator('#search').fill('Sample 119');
+  const grid=await p.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const list=document.getElementById('songs'),box=list.getBoundingClientRect();
+    const rows=[...list.querySelectorAll('summary,details[open] .songRow')].map(e=>e.getBoundingClientRect());
+    const visible=rows.filter(r=>r.bottom>box.top+1&&r.top<box.bottom-1);
+    return {top:visible[0].top-box.top,bottom:Math.min(rows.at(-1).bottom,box.bottom)-visible.at(-1).bottom,
+      offset:list.scrollTop,remaining:list.scrollHeight-list.clientHeight-list.scrollTop};
+  });
+  assert(Math.abs(grid.top)<=1&&Math.abs(grid.bottom)<=1,step+' left a partial row '+JSON.stringify(grid));
+  if(step==='End'||step==='last')assert(grid.remaining<=1,step+' did not show the last song');
+  if(step==='PageDown')assert(grid.offset>0,'PageDown did not scroll');
+  if(step==='Home'||step==='filter')assert.equal(grid.offset,0);
+}
+console.log('PASS Windows song grid shows complete rows through scrolling, resizing, fullscreen, grouping and search.');
 assert.deepEqual(errors,[]);await context.close();}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
