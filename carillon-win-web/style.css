@@ -351,7 +351,9 @@ small {
   grid-template-columns:1fr 1fr;
 }
 .groupPair {
-  grid-template-columns:1fr 30%;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:end;
+  overflow-wrap:anywhere;
 }
 .pair input {
   display:block;
@@ -553,7 +555,6 @@ a {
 }
 @media (min-width:711px) and (max-width:850px) {
   .timeGrid input {font-size:.84rem; padding-left:.15rem!important; padding-right:.15rem!important;}
-  .groupPair {grid-template-columns:minmax(0,1fr) 6.25rem;}
 }
 #databasePanel p,.dialog .hint {font-size:.91rem;}
 .dialog hr {border:0; border-top:1px solid var(--line); margin:1rem 0;}
@@ -757,14 +758,6 @@ body.carillonBlackout {
 @media(max-width:480px) {
   .silenceTimes {grid-template-columns:1fr;}
   .silenceDays>div {grid-template-columns:repeat(4,minmax(0,1fr));}
-}
-
-/* Fullscreen lowers the editor content by 3cm; fields keep their own scroll area. */
-@media (display-mode:fullscreen) and (min-width:711px) {
-  .editor {padding-top:calc(.4rem + 3cm);}
-}
-@media (min-width:711px) {
-  html:fullscreen .editor {padding-top:calc(.4rem + 3cm);}
 }
 
 /* Reserve the desktop sidebar bottom for the floating language selector. */

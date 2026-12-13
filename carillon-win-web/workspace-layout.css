@@ -7,7 +7,7 @@
 .songActions button {min-height:32px;}
 .editor {gap:.65rem;}
 .editor #selectedTitle {margin-top:.35rem;line-height:1.35;overflow-wrap:anywhere;}
-#fields {gap:clamp(.75rem,1.5vh,1.05rem);padding:.55rem 0 .75rem;}
+#fields {gap:clamp(8px,1.35vh,1.05rem);padding:0 0 .25rem;}
 #fields .week {margin-top:.4rem;}
 #fields .week label {gap:.4rem;}
 #fields .pair input {margin-top:.4rem;}
