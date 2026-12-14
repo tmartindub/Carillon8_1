@@ -122,6 +122,29 @@ const server = http.createServer(async (req, res) => {
           assert.equal((await page.locator('.week label').nth(2).textContent()).trim(), packs[code].Wednesday);
           assert.equal((await page.locator('[data-silence-day]').nth(2).textContent()).trim(), packs[code].Wednesday);
           assert(!(await page.locator('.timeGrid input').first().getAttribute('aria-label')).includes('{number}'));
+          const sample=await page.evaluate(async()=>{
+            const language=Language.snapshot(),now=new Date();
+            const report=await SystemReport.text({
+              reportHistory:async()=>[{at:now.getTime(),text:'Played Song: Save {song} & Wednesday'}],
+              reportAdministration:async()=>[{at:now.getTime(),text:now.toLocaleString()+' · Administration settings saved: System, Email / reports.'}]
+            },{now,plan:{name:'Sample',songs:[],rules:[],windows:[]}},language);
+            return {
+              report,
+              silence:language.message('Silence started: Save'),
+              maintenance:language.message('Total Songs played yesterday: 17'),
+              alert:language.message('Scheduled playback failed: Select the MP3 for Save.mp3'),
+              finished:language.message('Daily 30-day log trim completed')
+            };
+          });
+          const pack=packs[code];
+          for(const key of ['No scheduled songs today.','Administration — last 10 entries','Activity log — last 20 entries','Email / reports','System']){
+            assert(sample.report.includes(pack[key]),code+' missing report text '+key);
+          }
+          assert(sample.report.includes(pack['Played Song: {song}'].replace('{song}','Save {song} & Wednesday')));
+          assert.equal(sample.silence,pack['Silence started: {reason}'].replace('{reason}','Save'));
+          assert.equal(sample.maintenance,pack['Total Songs played yesterday: {count}'].replace('{count}','17'));
+          assert.equal(sample.alert,pack['Scheduled playback failed: {detail}'].replace('{detail}',pack['Select the MP3 for {song}'].replace('{song}','Save.mp3')));
+          assert.equal(sample.finished,pack['Daily 30-day log trim completed']);
         }
         await page.click('#cancelEdit');
         await page.locator('.timeGrid input').first().fill('12:15:00');

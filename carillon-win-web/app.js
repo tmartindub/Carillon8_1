@@ -19,7 +19,7 @@
     const result=Overnight.describe(plan,observations,armed);
     $('checkSummary').textContent=result.summary+' '+Language.text('{number} timer interruptions detected.',{number:gapCount});
     $('runCheck').textContent=Language.text('Start a new check and replace these results');
-    $('checkResults').replaceChildren(...result.messages.map(item));
+    $('checkResults').replaceChildren(...result.messages.map(text=>item(text)));
   }
   function noteEvent(event,patch){
     if(!event || !checkMode)return;
@@ -40,11 +40,19 @@
   let lastStatus='Ready',statusValues,offlineLabel='Preparing offline access…';
   function status(s,values){
     lastStatus=s;statusValues=values;
-    $('state').textContent=Language.text(s,values);
+    $('state').textContent=values?Language.text(s,values):Language.snapshot().message(s);
     if(checkMode)$('checkState').textContent=$('state').textContent;
   }
   function report(s){status(s);}
-  function item(text,at){const li=document.createElement('li');li.textContent=text;if(at!==undefined)li.dataset.at=String(at);return li;}
+  function item(text,at){
+    const li=document.createElement('li');
+    if(at!==undefined){
+      li.dataset.at=String(at);
+      li.originalEntry=text;
+      li.textContent=Language.snapshot().entry(text,at);
+    }else li.textContent=text;
+    return li;
+  }
 
   let catalog,dbId=ChurchStore.original,importPreview=null,lastPlayback=null,emailConnection,lastPlaybackLanguage=null;
   const savedAudio=new Map();
@@ -649,7 +657,7 @@
       return event.time+' – '+event.endTime+' · '+Language.text('Silence')+': '+event.label+(continuation?' ('+continuation+')':'');
     }):[Language.text(remaining?'No remaining songs or silence periods today.':'No scheduled songs or silence periods today.')];
     const renderedRows=JSON.stringify(labels);
-    if(renderedRows!==scheduleRenderedRows){scheduleRenderedRows=renderedRows;$('today').replaceChildren(...labels.map(item));}
+    if(renderedRows!==scheduleRenderedRows){scheduleRenderedRows=renderedRows;$('today').replaceChildren(...labels.map(text=>item(text)));}
   }
   $('scheduleView').onchange=()=>rebuildViewOnly(new Date(),scheduleViewRows);
   document.querySelectorAll('[data-panel]').forEach(btn=>btn.onclick=()=>{if(plan)openPanel(btn);});
@@ -833,7 +841,7 @@
     const unique=[...new Set(missing)].sort((a,b)=>a.localeCompare(b));
     $('relinkMissing').hidden=!remaining;
     $('relinkMissingSummary').textContent=Language.text('Show missing recordings')+' ('+unique.length+')';
-    $('relinkMissingPaths').replaceChildren(...unique.map(item));
+    $('relinkMissingPaths').replaceChildren(...unique.map(text=>item(text)));
     return Language.text(remaining===1?'{count} playlist entry still needs a recording.':'{count} playlist entries still need a recording.',{count:remaining});
   }
   function renderRelinkChoices(choices){
@@ -1103,15 +1111,17 @@
         }
         const at=Number(String(cursor.key).split('-')[0]),text=ChurchStore.activityText(String(cursor.value),at);
         const cutoff=new Date();cutoff.setDate(cutoff.getDate()-30);
-        if(text&&(!Number.isFinite(at)||at>=cutoff.getTime()))recent.push(item(text,at));cursor.continue();
+        if(text&&(!Number.isFinite(at)||at>=cutoff.getTime()))recent.push({text,at});cursor.continue();
       }
-      else $('log').replaceChildren(...recent);
+      else $('log').replaceChildren(...recent.map(({text,at})=>item(text,at)));
     };
     if(!('serviceWorker' in navigator))throw Error('Offline mode unavailable.');
     await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
     const channel=new MessageChannel();channel.port1.onmessage=e=>{checkReady=e.data.ready;controls();offlineLabel=e.data.ready?'Ready to open offline on this device.':'Offline setup incomplete.';$('offline').textContent=Language.text(offlineLabel);};reg.active.postMessage('check',[channel.port2]);
   }
   document.addEventListener('app-language',()=>{
+    const language=Language.snapshot();
+    for(const line of $('log').children)line.textContent=language.entry(line.originalEntry,line.dataset.at);
     $('offline').textContent=Language.text(offlineLabel);
     status(lastStatus,statusValues);
     if(!plan||checkMode)return;

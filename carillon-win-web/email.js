@@ -141,7 +141,7 @@ const CarillonEmail=(()=>{
           if(job.status==='queued')status=!Number(mail.email_enabled)?'Pending; email is off':!navigator.onLine?'Pending; Windows computer is offline':
             !transport||job.awaitingSilenceSettings?'Pending; check email setup':job.endpoint!==transport.url?'Pending; saved for the previous connection':
             job.leaseUntil>Date.now()?'Sending':job.attempts>0?'Waiting to retry':'Pending';
-          rows.push(Language.text(job.label)+' — '+new Date(job.createdAt).toLocaleString(document.documentElement.lang||undefined)+' — '+Language.text(status));
+          rows.push(Language.text(job.label)+' — '+new Date(job.createdAt).toLocaleString(Language.snapshot().locale)+' — '+Language.text(status));
         }
         if(!rows.length)rows.push(Language.text('No email messages are recorded for this database yet.'));
         const signature=JSON.stringify(rows);
@@ -198,7 +198,7 @@ const CarillonEmail=(()=>{
             if(item.status==='queued'&&item.suppressAfterLease&&(!item.leaseUntil||item.leaseUntil<=now)){item.status='suppressed';state.notice='Duplicate pending alert emails were suppressed.';changed=true;}
             if(item.status==='queued'&&now-item.createdAt>7*86400000){
               item.status='failed';item.deliveryNotice={status:'failed',detail:'Expired after seven days.'};
-              expiredNotices.push('Email failed: '+item.subject+' ['+item.label+'; created '+new Date(item.createdAt).toLocaleString()+'] (expired after seven days).');
+              expiredNotices.push('Email failed: '+item.subject+' ['+item.label+'; created '+new Date(item.createdAt).toLocaleString(Language.snapshot().locale)+'] (expired after seven days).');
               state.notice='An unsent email expired after seven days. Generate a fresh report.';changed=true;
             }
             if(item.status==='queued'&&item.silenceTransition&&item.awaitingSilenceSettings&&!item.endpoint){
@@ -230,7 +230,7 @@ const CarillonEmail=(()=>{
           responseCode=response.status;
           const result=await response.json();
           if(response.ok&&result.id===job.id&&result.status==='sent'){
-            outcome='sent';notice='The mail server accepted the email at '+new Date().toLocaleString()+'.';
+            outcome='sent';notice='The mail server accepted the email at '+new Date().toLocaleString(Language.snapshot().locale)+'.';
           }else if(result.id===job.id&&result.status==='unknown'){
             outcome='unknown';notice='Mail-server acceptance is uncertain. Check Sent Mail before sending another copy; automatic retry is stopped for this message.';
           }else if(response.status>=400&&response.status<500&&![408,425,429].includes(response.status)){
@@ -247,7 +247,7 @@ const CarillonEmail=(()=>{
           if(item){
             if(item.deliveryNotice?.status!==outcome||item.deliveryNotice?.detail!==notice){
               const label=outcome==='sent'?'Email sent: ':outcome==='unknown'?'Email acceptance uncertain: ':outcome==='failed'?'Email failed: ':'Email waiting to retry: ';
-              noticesToLog.push(label+job.subject+' ['+job.label+'; created '+new Date(job.createdAt).toLocaleString()+']'+
+              noticesToLog.push(label+job.subject+' ['+job.label+'; created '+new Date(job.createdAt).toLocaleString(Language.snapshot().locale)+']'+
                 (outcome==='sent'?'':responseCode?' (HTTP '+responseCode+').':'. Gateway unavailable.'));
               item.deliveryNotice={status:outcome,detail:notice};
             }
@@ -275,13 +275,16 @@ const CarillonEmail=(()=>{
       }finally{working=false;}
     }
     async function report(morning=false,destination){
-      const revision=api.emailRevision(),mail=api.plan().mail||{};
+      const revision=api.emailRevision(),mail=api.plan().mail||{},language=Language.snapshot();
       await enqueue(morning?'morning-test':'report',destination??(mail.morning_report_recipients||mail.test_recipient),
-        api.plan().name+' — Westminster Chimes and Carillon Bells'+(morning?' — Morning Health Report':' — Daily Report'),await SystemReport.text(api),undefined,revision);
+        api.plan().name+' — Westminster Chimes and Carillon Bells — '+language.text(morning?'Morning Health Report':'Daily Report'),
+        await SystemReport.text(api,api.reportState(),language),undefined,revision);
     }
     async function test(destination){
-      const mail=api.plan().mail||{};
-      await enqueue('test',destination??(mail.test_recipient||mail.email_recipients||mail.morning_report_recipients),api.plan().name+' — Westminster Chimes and Carillon Bells — Test Message','The Westminster Chimes and Carillon Bells email sending connection is working.');
+      const mail=api.plan().mail||{},language=Language.snapshot();
+      await enqueue('test',destination??(mail.test_recipient||mail.email_recipients||mail.morning_report_recipients),
+        api.plan().name+' — Westminster Chimes and Carillon Bells — '+language.text('Test Message'),
+        language.text('The {app} email sending connection is working.',{app:'Westminster Chimes and Carillon Bells'}));
     }
     async function alert(text,key=text){
       const mail=api.plan()?.mail||{};
@@ -290,7 +293,9 @@ const CarillonEmail=(()=>{
         settings(mail);
         const conditionKey=String(key||text);
         if(conditionKey.length>512)throw Error('The alert condition identifier is too long.');
-        await enqueue('alert',mail.email_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — System Alert',new Date().toLocaleString()+'\n\n'+text,
+        const language=Language.snapshot();
+        await enqueue('alert',mail.email_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — '+language.text('System Alert'),
+          new Date().toLocaleString(language.locale)+'\n\n'+language.message(text),
           undefined,api.emailRevision(),conditionKey);
       }catch(error){message(Language.text('Alert email could not be queued:')+' '+Language.text(error.message));}
     }
@@ -307,7 +312,7 @@ const CarillonEmail=(()=>{
       const labels=[...new Set(reasons.map(reason=>String(reason).trim()).filter(Boolean))];
       const current={reasons:labels.join('; '),key:String(key||''),until:Number(until)||0,at:Number(at)};
       if(!Number.isFinite(current.at))throw Error('The silence observation time is invalid.');
-      const revision=api.emailRevision(),mail=api.plan().mail||{};
+      const revision=api.emailRevision(),mail=api.plan().mail||{},language=Language.snapshot();
       const notice=await update(state=>{
         const previous=state.silenceObservation;
         if(previous&&previous.reasons===current.reasons&&previous.key===current.key&&previous.until===current.until)return unchanged;
@@ -323,10 +328,10 @@ const CarillonEmail=(()=>{
           const now=Date.now();
           state.jobs=state.jobs.filter(job=>job.status==='queued'||now-job.createdAt<7*86400000);
           if(state.jobs.filter(job=>job.status==='queued').length>=30)throw Error('The email queue is full. Check delivery before adding more reports.');
-          const body='Westminster Chimes and Carillon Bells\n'+api.plan().name+'\n'+new Date(current.at).toLocaleString()+'\n\n'+text;
+          const body='Westminster Chimes and Carillon Bells\n'+api.plan().name+'\n'+new Date(current.at).toLocaleString(language.locale)+'\n\n'+language.message(text);
           if(new TextEncoder().encode(body).length>2*1024*1024)throw Error('The silence notice exceeds the email-body limit. Nothing was sent.');
           state.jobs.push({id:crypto.randomUUID(),kind:'alert',label:current.reasons?'Silence started':'Silence ended',silenceTransition:true,to:configurationError?[]:to,
-            subject:'Westminster Chimes and Carillon Bells - System Alert',text:body,endpoint:configurationError?'':transport.url,
+            subject:'Westminster Chimes and Carillon Bells - '+language.text('System Alert'),text:body,endpoint:configurationError?'':transport.url,
             createdAt:current.at,status:'queued',attempts:0,nextAttempt:0});
           if(configurationError)state.jobs[state.jobs.length-1].awaitingSilenceSettings=true;
           state.notice=configurationError?'Silence notice saved; email settings need attention: '+configurationError:'Silence notice saved for automatic delivery.';
@@ -375,7 +380,9 @@ const CarillonEmail=(()=>{
             else if(!String(mail.morning_report_recipients||'').trim()){status='missing-recipients';detail='Morning report was not queued: enter Morning report recipients and save.';}
             else{
               settings(mail);recipients(mail.morning_report_recipients);
-              await enqueue('morning',mail.morning_report_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — Morning Health Report',await SystemReport.text(api),date,revision);
+              const language=Language.snapshot();
+              await enqueue('morning',mail.morning_report_recipients,api.plan().name+' — Westminster Chimes and Carillon Bells — '+language.text('Morning Health Report'),
+                await SystemReport.text(api,api.reportState(),language),date,revision);
             }
           }
         }
