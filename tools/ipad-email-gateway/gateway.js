@@ -2,13 +2,15 @@ const MAX_REQUEST_BYTES=3*1024*1024;
 const MAX_TEXT_BYTES=2*1024*1024;
 const emailPattern=/^[^\s@<>?,;&:#]+@[^\s@<>?,;&:#]+\.[^\s@<>?,;&:#]+$/;
 const allowedKinds=new Set(['test','report','morning-test','morning','alert']);
+const allowedOrigins=new Set(['https://tmartindub.github.io','https://carillon-web.github.io']);
 const publicSmtpHost=host=>typeof host==='string'&&host.length<=253&&
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(host)&&
   !/(?:^|\.)localhost(?:\.|$)|\.(?:local|localdomain|internal|lan|home|corp|intranet|private|test|invalid|example|onion|arpa)$/i.test(host);
 
 function reply(request,env,status,body){
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
-  if(request.headers.get('Origin')===env.APP_ORIGIN)headers['Access-Control-Allow-Origin']=env.APP_ORIGIN;
+  const origin=request.headers.get('Origin');
+  if(allowedOrigins.has(origin))headers['Access-Control-Allow-Origin']=origin;
   return new Response(body===null?null:JSON.stringify(body),{status,headers});
 }
 async function digest(value){
@@ -32,12 +34,12 @@ function configuration(env){
 async function access(request,env){
   const origin=request.headers.get('Origin'),url=new URL(request.url);
   const management=url.pathname==='/sender-config';
-  if(origin&&origin!==env.APP_ORIGIN)return reply(request,env,403,{status:'failed',message:'This website is not allowed to use this gateway.'});
+  if(origin!==null&&!allowedOrigins.has(origin))return reply(request,env,403,{status:'failed',message:'This website is not allowed to use this gateway.'});
   if(!['/send','/health','/sender-config'].includes(url.pathname))return reply(request,env,404,{status:'failed',message:'Unknown gateway endpoint.'});
   if(request.method==='OPTIONS'){
     const headers=(request.headers.get('Access-Control-Request-Headers')||'').toLowerCase().split(',').map(value=>value.trim()).filter(Boolean);
     const method=request.headers.get('Access-Control-Request-Method');
-    if(origin!==env.APP_ORIGIN||!(management?['GET','PATCH']:['GET','POST']).includes(method)||headers.some(value=>!['authorization','content-type'].includes(value)))
+    if(!allowedOrigins.has(origin)||!(management?['GET','PATCH']:['GET','POST']).includes(method)||headers.some(value=>!['authorization','content-type'].includes(value)))
       return reply(request,env,403,{status:'failed',message:'Preflight request rejected.'});
     const response=reply(request,env,204,null);
     response.headers.set('Access-Control-Allow-Methods',management?'GET, PATCH, OPTIONS':'GET, POST, OPTIONS');

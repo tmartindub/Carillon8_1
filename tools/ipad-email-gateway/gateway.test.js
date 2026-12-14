@@ -93,7 +93,7 @@ test('grouped app-password configuration is accepted while whitespace-only passw
   env.SMTP_PASSWORD=' \t\r\n ';
   assert.equal((await handleEmail(health(),env,new Storage())).status,503);
 });
-test('CORS preflight allows only documented origin, headers and methods',async()=>{
+test('CORS preflight allows only documented origins, headers and methods',async()=>{
   const env=environment();
   const preflight=method=>new Request('https://gateway.example/send',{method:'OPTIONS',headers:{Origin:env.APP_ORIGIN,'Access-Control-Request-Method':method,'Access-Control-Request-Headers':'authorization, content-type'}});
   const good=await handleEmail(preflight('POST'),env,new Storage());assert.equal(good.status,204);assert.equal(good.headers.get('Access-Control-Allow-Headers'),'Authorization, Content-Type');
@@ -294,7 +294,7 @@ test('only the separate owner key can read or change sender settings',async()=>{
   assert.doesNotMatch(JSON.stringify(result.body),new RegExp(env.SMTP_PASSWORD+'|'+env.SENDER_OWNER_KEY+'|'+env.SENDER_STORAGE_KEY));
 });
 
-test('owner PATCH preflight permits only the approved origin and documented headers',async()=>{
+test('owner PATCH preflight permits only the approved origins and documented headers',async()=>{
   const env=ownerEnvironment(),storage=new Storage();
   const preflight=(method,origin=env.APP_ORIGIN)=>new Request('https://gateway.example/sender-config',{method:'OPTIONS',headers:{Origin:origin,
     'Access-Control-Request-Method':method,'Access-Control-Request-Headers':'authorization,content-type'}});
@@ -303,6 +303,57 @@ test('owner PATCH preflight permits only the approved origin and documented head
   assert.equal((await handleEmail(preflight('POST'),env,storage)).status,403);
   assert.equal((await handleEmail(preflight('PATCH','https://other.example'),env,storage)).status,403);
   assert.equal((await ownerSettings(env,storage,undefined,{method:'DELETE'})).response.status,405);
+});
+
+test('both approved websites get their own CORS headers and still need the correct key on every endpoint',async()=>{
+  const env=ownerEnvironment();
+  for(const origin of [env.APP_ORIGIN,'https://carillon-web.github.io']){
+    const storage=new Storage();let calls=0;
+    const send=async()=>{calls++;};
+    for(const [path,method] of [['health','GET'],['send','POST'],['sender-config','GET'],['sender-config','PATCH']]){
+      const url='https://gateway.example/'+path,owner=path==='sender-config';
+      const preflight=await handleEmail(new Request(url,{method:'OPTIONS',headers:{Origin:origin,
+        'Access-Control-Request-Method':method,'Access-Control-Request-Headers':'authorization, content-type'}}),env,storage,send);
+      assert.equal(preflight.status,204);
+      assert.ok(preflight.headers.get('Access-Control-Allow-Methods').split(', ').includes(method));
+      const headers={Origin:origin,'Content-Type':'application/json'};
+      const body=method==='POST'?JSON.stringify(payload()):method==='PATCH'?
+        JSON.stringify({revision:0,username:env.SMTP_USER,displayName:'Test sender'}):undefined;
+      headers.Authorization='Bearer '+(owner?env.GATEWAY_KEY:env.SENDER_OWNER_KEY);
+      const denied=await handleEmail(new Request(url,{method,headers,body}),env,storage,send);
+      assert.equal(denied.status,401);
+      headers.Authorization='Bearer '+(owner?env.SENDER_OWNER_KEY:env.GATEWAY_KEY);
+      const accepted=await handleEmail(new Request(url,{method,headers,body}),env,storage,send);
+      assert.equal(accepted.status,200);
+      for(const response of [preflight,denied,accepted]){
+        assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin);
+        assert.equal(response.headers.get('Vary'),'Origin');
+      }
+    }
+    assert.equal(calls,1);
+  }
+});
+
+test('lookalike origins never receive CORS permission, send mail or access sender settings',async()=>{
+  const env=ownerEnvironment(),storage=new Storage();let calls=0;
+  for(const origin of ['https://carillon-web.github.io.example.org','https://carillon-web.github.io:8443',
+    'http://carillon-web.github.io','https://other.carillon-web.github.io','https://carillon-web.github.io/',
+    'https://tmartindub.github.io.example.org','null','']){
+    for(const [path,method] of [['health','GET'],['send','POST'],['sender-config','GET'],['sender-config','PATCH']]){
+      const url='https://gateway.example/'+path;
+      const preflight=new Request(url,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':method}});
+      const direct=new Request(url,{method,headers:{Origin:origin,'Content-Type':'application/json',
+        Authorization:'Bearer '+(path==='sender-config'?env.SENDER_OWNER_KEY:env.GATEWAY_KEY)},
+        body:method==='POST'?JSON.stringify(payload()):undefined});
+      for(const req of [preflight,direct]){
+        const result=await handleEmail(req,env,storage,async()=>{calls++;});
+        assert.equal(result.status,403);
+        assert.equal(result.headers.get('Access-Control-Allow-Origin'),null);
+        assert.equal(result.headers.get('Vary'),'Origin');
+      }
+    }
+  }
+  assert.equal(calls,0);assert.equal(storage.data.size,0);
 });
 
 test('sender overrides are encrypted, public metadata is password-free, and SMTP uses the saved Gmail account',async()=>{
