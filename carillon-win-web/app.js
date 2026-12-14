@@ -561,15 +561,14 @@
   let originalThemeColor='',blackoutWasFullscreen=false,restoreAfterFullscreen=false;
   const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement;
   const fullscreenDisplay=window.matchMedia('(display-mode: fullscreen)');
-  if(ipadLayout){
-    const root=document.documentElement,full=$('tabletFullscreen'),playlist=$('tabletPlaylist');
+  if(!checkMode&&$('tabletFullscreen')){
+    const root=document.documentElement,full=$('tabletFullscreen');
     const request=root.requestFullscreen||root.webkitRequestFullscreen||root.webkitRequestFullScreen;
     const exit=document.exitFullscreen||document.webkitExitFullscreen||document.webkitCancelFullScreen;
     const supported=request && exit && (document.fullscreenEnabled??document.webkitFullscreenEnabled??true);
-    const schedule=$('scheduleEditor');
-    playlist.hidden=false;
     function updateFullscreen(){
       const active=fullscreenElement()===root;
+      if(ipadLayout)root.classList.toggle('ipad-fullscreen',active||fullscreenDisplay.matches);
       full.hidden=!supported||(!active&&fullscreenDisplay.matches);
       full.textContent=Language.text(active?'Exit full screen':'Full screen');
     }
@@ -584,6 +583,12 @@
     document.addEventListener('fullscreenchange',updateFullscreen);
     document.addEventListener('webkitfullscreenchange',updateFullscreen);
     fullscreenDisplay.addEventListener('change',updateFullscreen);
+    document.addEventListener('app-language',updateFullscreen);
+    updateFullscreen();
+  }
+  if(ipadLayout){
+    const playlist=$('tabletPlaylist'),schedule=$('scheduleEditor');
+    playlist.hidden=false;
     playlist.onclick=()=>{
       schedule.hidden=!schedule.hidden;
       schedule.parentElement.classList.toggle('playlistOnly',schedule.hidden);
@@ -591,7 +596,6 @@
       playlist.textContent=Language.text(schedule.hidden?'Show song schedule':'Expand playlist');
     };
     function tabletLabels(){
-      updateFullscreen();
       $('hardwareVolume').textContent=Language.text('Use iPad volume buttons');
       playlist.textContent=Language.text(schedule.hidden?'Show song schedule':'Expand playlist');
       const locale=Language.snapshot().locale;

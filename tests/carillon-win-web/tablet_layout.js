@@ -72,12 +72,21 @@ const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
       const editor=page.locator('.editor'), days=page.locator('.week label'), times=page.locator('.timeGrid input');
       assert.equal(await page.locator('html.ipad-layout').count(),mode==='desktop'?0:1,platform);
       assert.equal(await playlist.isVisible(),mode!=='desktop',platform);
-      assert.equal(await full.isVisible(),mode==='reject'||mode==='webkit',platform);
+      assert.equal(await full.isVisible(),mode!=='missing',platform);
       if (mode==='desktop') {
         assert.deepEqual(await days.allTextContents(),['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
         const panes=await page.locator('.songsPane,.editor').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
         if (touches) assert.deepEqual(panes,desktop,'Windows touch changed the desktop layout');
         else desktop=panes;
+        if(!touches)await page.setViewportSize({width:1366,height:768});
+        assert.equal(await full.textContent(),'Full screen');
+        await (touches ? full.tap() : full.click());
+        await page.waitForFunction(()=>document.fullscreenElement===document.documentElement &&
+          document.getElementById('tabletFullscreen').textContent==='Exit full screen');
+        await (touches ? full.tap() : full.click());
+        await page.waitForFunction(()=>!document.fullscreenElement &&
+          document.getElementById('tabletFullscreen').textContent==='Full screen');
+        assert.equal(await page.locator('#arm').isChecked(),false,'Full screen changed the schedule');
       } else {
         assert.equal(await days.count(),7);
         assert.equal(await times.count(),12);
@@ -109,6 +118,14 @@ const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
             });
             assert.deepEqual(issues,[],platform+' '+width+'x'+height+' '+code+' '+JSON.stringify(issues));
           }
+          if(mode==='webkit'){
+            await page.locator('nav [data-panel="clockPanel"]').tap();
+            const face=await page.locator('#clockFace').boundingBox();
+            assert(Math.abs(face.height-Math.min(width,height))<1,'Dial should fill the shorter dimension');
+            assert(Math.abs(face.width/face.height-1680/864)<.01,'Clock artwork must retain its aspect ratio');
+            assert(Math.abs(face.x+face.width/2-width/2)<1&&Math.abs(face.y+face.height/2-height/2)<1,'Dial should stay centered');
+            await page.locator('#closePanel').tap();
+          }
         }
         await page.locator('#group').fill('Unsaved playlist');
         await times.last().fill('10:23:45');
@@ -139,6 +156,14 @@ const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
           assert.equal(await page.evaluate(()=>document.webkitFullscreenElement),null);
           assert.equal(await full.textContent(),original);
         }
+        const fileMenu=page.locator('#fileMenu summary');
+        let normalLeft;
+        if (mode==='webkit') {
+          await page.setViewportSize({width:1024,height:690});
+          await page.selectOption('#languagePicker','en');
+          await page.waitForFunction(()=>document.documentElement.lang==='en');
+          normalLeft=(await fileMenu.boundingBox()).x;
+        }
         await page.locator('#saveSong').tap();
         await page.locator('#arm').tap();
         await page.waitForFunction(()=>document.getElementById('player').ended);
@@ -146,8 +171,15 @@ const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
         if (mode==='webkit') {
           assert(await page.evaluate(()=>document.webkitFullscreenElement===document.documentElement),
             'Enabling the schedule should request WebKit fullscreen');
+          assert(await fileMenu.isVisible());
+          assert((await fileMenu.boundingBox()).x>=64,'File menu overlaps the iPad fullscreen exit control');
+          await fileMenu.tap();
+          assert(await page.locator('#fileMenu[open] [data-panel="databasePanel"]').isVisible());
+          await fileMenu.tap();
+          assert(await page.locator('#arm').isChecked(),'Using the File menu stopped the schedule');
           await full.tap();
           assert.equal(await page.evaluate(()=>document.webkitFullscreenElement),null);
+          assert(Math.abs((await fileMenu.boundingBox()).x-normalLeft)<1,'File menu offset persisted after exit');
           assert(await page.locator('#arm').isChecked(),'Leaving WebKit fullscreen stopped the schedule');
         }
         assert.equal(await page.evaluate(()=>document.fullscreenElement),null);
@@ -155,7 +187,7 @@ const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
       await context.close();
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS Windows touch and mouse, iPad and desktop-style iPad, localized days, 12 play times, playlist edits, WebKit fullscreen entry/exit and fullscreen fallback.');
+    console.log('PASS Windows fullscreen by touch and mouse, iPad clock and schedule layout, playlist edits, WebKit fullscreen File menu clearance and fullscreen fallback.');
   } finally {
     await browser.close();
   }
