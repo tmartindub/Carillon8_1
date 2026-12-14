@@ -774,5 +774,10 @@
   "Daily Report": "روزانہ کی رپورٹ",
   "Test Message": "آزمائشی پیغام",
   "System Alert": "سسٹم الرٹ",
-  "Total Songs played yesterday: {count}": "گزشتہ روز چلائے گئے گانوں کی کل تعداد: {count}"
+  "Total Songs played yesterday: {count}": "گزشتہ روز چلائے گئے گانوں کی کل تعداد: {count}",
+  "Full screen": "پوری اسکرین",
+  "Exit full screen": "پوری اسکرین سے باہر نکلیں",
+  "Expand playlist": "پلے لسٹ بڑی کریں",
+  "Show song schedule": "گانے کا شیڈول دکھائیں",
+  "Use iPad volume buttons": "iPad کے والیوم بٹن استعمال کریں"
 }

@@ -774,5 +774,10 @@
   "Daily Report": "گزارش روزانه",
   "Test Message": "پیام آزمایشی",
   "System Alert": "هشدار سیستم",
-  "Total Songs played yesterday: {count}": "تعداد کل آهنگ‌های پخش‌شده در روز گذشته: {count}"
+  "Total Songs played yesterday: {count}": "تعداد کل آهنگ‌های پخش‌شده در روز گذشته: {count}",
+  "Full screen": "تمام‌صفحه",
+  "Exit full screen": "خروج از حالت تمام‌صفحه",
+  "Expand playlist": "بزرگ کردن فهرست پخش",
+  "Show song schedule": "نمایش برنامهٔ پخش آهنگ",
+  "Use iPad volume buttons": "از دکمه‌های صدای iPad استفاده کنید"
 }

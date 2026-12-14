@@ -774,5 +774,10 @@
   "Daily Report": "日次レポート",
   "Test Message": "テストメッセージ",
   "System Alert": "システムアラート",
-  "Total Songs played yesterday: {count}": "昨日の総再生曲数：{count}"
+  "Total Songs played yesterday: {count}": "昨日の総再生曲数：{count}",
+  "Full screen": "全画面表示",
+  "Exit full screen": "全画面表示を終了",
+  "Expand playlist": "プレイリストを拡大",
+  "Show song schedule": "曲の再生スケジュールを表示",
+  "Use iPad volume buttons": "iPadの音量ボタンで調整"
 }

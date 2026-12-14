@@ -774,5 +774,10 @@
   "Daily Report": "Denná správa",
   "Test Message": "Testovacia správa",
   "System Alert": "Systémové upozornenie",
-  "Total Songs played yesterday: {count}": "Celkový počet skladieb prehratých včera: {count}"
+  "Total Songs played yesterday: {count}": "Celkový počet skladieb prehratých včera: {count}",
+  "Full screen": "Celá obrazovka",
+  "Exit full screen": "Ukončiť režim celej obrazovky",
+  "Expand playlist": "Zväčšiť zoznam skladieb",
+  "Show song schedule": "Zobraziť plán prehrávania skladby",
+  "Use iPad volume buttons": "Použite tlačidlá hlasitosti na iPade"
 }

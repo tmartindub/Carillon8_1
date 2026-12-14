@@ -774,5 +774,10 @@
   "Daily Report": "Rapporto giornaliero",
   "Test Message": "Messaggio di prova",
   "System Alert": "Avviso di sistema",
-  "Total Songs played yesterday: {count}": "Totale dei brani riprodotti ieri: {count}"
+  "Total Songs played yesterday: {count}": "Totale dei brani riprodotti ieri: {count}",
+  "Full screen": "Schermo intero",
+  "Exit full screen": "Esci da schermo intero",
+  "Expand playlist": "Ingrandisci playlist",
+  "Show song schedule": "Mostra programmazione del brano",
+  "Use iPad volume buttons": "Usa i tasti volume di iPad"
 }

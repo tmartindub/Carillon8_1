@@ -774,5 +774,10 @@
   "Daily Report": "التقرير اليومي",
   "Test Message": "رسالة اختبار",
   "System Alert": "تنبيه من النظام",
-  "Total Songs played yesterday: {count}": "إجمالي الأغاني التي تم تشغيلها أمس: {count}"
+  "Total Songs played yesterday: {count}": "إجمالي الأغاني التي تم تشغيلها أمس: {count}",
+  "Full screen": "ملء الشاشة",
+  "Exit full screen": "الخروج من وضع ملء الشاشة",
+  "Expand playlist": "توسيع قائمة التشغيل",
+  "Show song schedule": "عرض جدول تشغيل الأغنية",
+  "Use iPad volume buttons": "استخدم أزرار الصوت على iPad"
 }

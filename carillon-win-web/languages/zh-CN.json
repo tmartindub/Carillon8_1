@@ -774,5 +774,10 @@
   "Daily Report": "每日报告",
   "Test Message": "测试消息",
   "System Alert": "系统警报",
-  "Total Songs played yesterday: {count}": "昨天播放的歌曲总数：{count}"
+  "Total Songs played yesterday: {count}": "昨天播放的歌曲总数：{count}",
+  "Full screen": "全屏",
+  "Exit full screen": "退出全屏",
+  "Expand playlist": "放大播放列表",
+  "Show song schedule": "显示歌曲播放计划",
+  "Use iPad volume buttons": "使用 iPad 音量键"
 }

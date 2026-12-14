@@ -774,5 +774,10 @@
   "Daily Report": "일일 보고서",
   "Test Message": "테스트 메시지",
   "System Alert": "시스템 경고",
-  "Total Songs played yesterday: {count}": "어제 재생한 총 곡 수: {count}"
+  "Total Songs played yesterday: {count}": "어제 재생한 총 곡 수: {count}",
+  "Full screen": "전체 화면",
+  "Exit full screen": "전체 화면 종료",
+  "Expand playlist": "재생 목록 확대",
+  "Show song schedule": "곡 재생 일정 표시",
+  "Use iPad volume buttons": "iPad 음량 버튼으로 조절하세요"
 }

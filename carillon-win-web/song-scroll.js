@@ -13,6 +13,13 @@
     track.setAttribute('aria-valuenow',String(Math.round(offset)));
   }
   function measure(){
+    // Some iPad browsers cannot divide CSS lengths to calculate a whole row count.
+    if(document.documentElement.classList.contains('ipad-layout')&&list.clientHeight){
+      const height=list.getBoundingClientRect().height;
+      const minimum=Math.max(25,parseFloat(getComputedStyle(list).fontSize)*1.6);
+      const row=height/Math.max(1,Math.floor(height/minimum))+'px';
+      if(content.style.getPropertyValue('--song-height')!==row)content.style.setProperty('--song-height',row);
+    }
     limit=Math.max(0,list.scrollHeight-list.clientHeight);
     track.hidden=!limit||!list.clientHeight;
     if(track.hidden)return;
@@ -43,6 +50,10 @@
     event.preventDefault();list.scrollTop+=byKey[event.key];
   };
   list.addEventListener('scroll',position,{passive:true});
-  const observer=new ResizeObserver(measure);
+  const observer=new ResizeObserver(()=>{
+    // WebKit observes both the row height and the width reclaimed by hiding the track.
+    if(document.documentElement.classList.contains('ipad-layout'))requestAnimationFrame(measure);
+    else measure();
+  });
   observer.observe(list);observer.observe(content);
 })();

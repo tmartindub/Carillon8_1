@@ -774,5 +774,10 @@
   "Daily Report": "Günlük rapor",
   "Test Message": "Test mesajı",
   "System Alert": "Sistem uyarısı",
-  "Total Songs played yesterday: {count}": "Dün çalınan toplam şarkı sayısı: {count}"
+  "Total Songs played yesterday: {count}": "Dün çalınan toplam şarkı sayısı: {count}",
+  "Full screen": "Tam ekran",
+  "Exit full screen": "Tam ekrandan çık",
+  "Expand playlist": "Çalma listesini genişlet",
+  "Show song schedule": "Şarkı programını göster",
+  "Use iPad volume buttons": "iPad’in ses düğmelerini kullanın"
 }

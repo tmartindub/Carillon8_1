@@ -774,5 +774,10 @@
   "Daily Report": "ورځنی راپور",
   "Test Message": "د ازموینې پیغام",
   "System Alert": "د سیسټم خبرتیا",
-  "Total Songs played yesterday: {count}": "د پرون غږول شویو سندرو ټول شمېر: {count}"
+  "Total Songs played yesterday: {count}": "د پرون غږول شویو سندرو ټول شمېر: {count}",
+  "Full screen": "بشپړه پرده",
+  "Exit full screen": "له بشپړې پردې ووځئ",
+  "Expand playlist": "د سندرو لېست پراخ کړئ",
+  "Show song schedule": "د سندرې مهالوېش وښایئ",
+  "Use iPad volume buttons": "د iPad د غږ تڼۍ وکاروئ"
 }

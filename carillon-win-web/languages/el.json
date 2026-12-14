@@ -774,5 +774,10 @@
   "Daily Report": "Ημερήσια αναφορά",
   "Test Message": "Δοκιμαστικό μήνυμα",
   "System Alert": "Ειδοποίηση συστήματος",
-  "Total Songs played yesterday: {count}": "Σύνολο τραγουδιών που αναπαράχθηκαν χθες: {count}"
+  "Total Songs played yesterday: {count}": "Σύνολο τραγουδιών που αναπαράχθηκαν χθες: {count}",
+  "Full screen": "Πλήρης οθόνη",
+  "Exit full screen": "Έξοδος από πλήρη οθόνη",
+  "Expand playlist": "Μεγέθυνση λίστας αναπαραγωγής",
+  "Show song schedule": "Εμφάνιση προγράμματος τραγουδιού",
+  "Use iPad volume buttons": "Χρησιμοποιήστε τα κουμπιά έντασης του iPad"
 }

@@ -774,5 +774,10 @@
   "Daily Report": "Báo cáo hằng ngày",
   "Test Message": "Thư thử nghiệm",
   "System Alert": "Cảnh báo hệ thống",
-  "Total Songs played yesterday: {count}": "Tổng số bài hát đã phát hôm qua: {count}"
+  "Total Songs played yesterday: {count}": "Tổng số bài hát đã phát hôm qua: {count}",
+  "Full screen": "Toàn màn hình",
+  "Exit full screen": "Thoát chế độ toàn màn hình",
+  "Expand playlist": "Mở rộng danh sách phát",
+  "Show song schedule": "Hiện lịch phát bài hát",
+  "Use iPad volume buttons": "Dùng nút âm lượng trên iPad"
 }

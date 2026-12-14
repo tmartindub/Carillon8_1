@@ -774,5 +774,10 @@
   "Daily Report": "דוח יומי",
   "Test Message": "הודעת בדיקה",
   "System Alert": "התראת מערכת",
-  "Total Songs played yesterday: {count}": "סך כל השירים שהושמעו אתמול: {count}"
+  "Total Songs played yesterday: {count}": "סך כל השירים שהושמעו אתמול: {count}",
+  "Full screen": "מסך מלא",
+  "Exit full screen": "יציאה ממסך מלא",
+  "Expand playlist": "הרחבת רשימת ההשמעה",
+  "Show song schedule": "הצגת לוח ההשמעה לשיר",
+  "Use iPad volume buttons": "השתמשו בכפתורי עוצמת הקול ב‑iPad"
 }

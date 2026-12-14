@@ -774,5 +774,10 @@
   "Daily Report": "Dagsrapport",
   "Test Message": "Testmeddelande",
   "System Alert": "Systemvarning",
-  "Total Songs played yesterday: {count}": "Totalt antal låtar som spelades i går: {count}"
+  "Total Songs played yesterday: {count}": "Totalt antal låtar som spelades i går: {count}",
+  "Full screen": "Helskärm",
+  "Exit full screen": "Avsluta helskärm",
+  "Expand playlist": "Förstora spellistan",
+  "Show song schedule": "Visa spelschemat för låten",
+  "Use iPad volume buttons": "Använd volymknapparna på iPad"
 }

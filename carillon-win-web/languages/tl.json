@@ -774,5 +774,10 @@
   "Daily Report": "Pang-araw-araw na ulat",
   "Test Message": "Mensaheng pansubok",
   "System Alert": "Alerto ng sistema",
-  "Total Songs played yesterday: {count}": "Kabuuang bilang ng mga kantang pinatugtog kahapon: {count}"
+  "Total Songs played yesterday: {count}": "Kabuuang bilang ng mga kantang pinatugtog kahapon: {count}",
+  "Full screen": "Buong screen",
+  "Exit full screen": "Lumabas sa full screen",
+  "Expand playlist": "Palakihin ang playlist",
+  "Show song schedule": "Ipakita ang iskedyul ng kanta",
+  "Use iPad volume buttons": "Gamitin ang mga volume button ng iPad"
 }

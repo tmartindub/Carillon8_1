@@ -774,5 +774,10 @@
   "Daily Report": "Tagesbericht",
   "Test Message": "Testnachricht",
   "System Alert": "Systemwarnung",
-  "Total Songs played yesterday: {count}": "Anzahl der gestern abgespielten Lieder: {count}"
+  "Total Songs played yesterday: {count}": "Anzahl der gestern abgespielten Lieder: {count}",
+  "Full screen": "Vollbild",
+  "Exit full screen": "Vollbild beenden",
+  "Expand playlist": "Wiedergabeliste vergrößern",
+  "Show song schedule": "Zeitplan für das Lied anzeigen",
+  "Use iPad volume buttons": "Lautstärketasten am iPad nutzen"
 }

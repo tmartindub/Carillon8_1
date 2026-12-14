@@ -774,5 +774,10 @@
   "Daily Report": "দৈনিক প্রতিবেদন",
   "Test Message": "পরীক্ষামূলক বার্তা",
   "System Alert": "সিস্টেমের সতর্কবার্তা",
-  "Total Songs played yesterday: {count}": "গতকাল মোট যতটি গান বাজানো হয়েছে: {count}"
+  "Total Songs played yesterday: {count}": "গতকাল মোট যতটি গান বাজানো হয়েছে: {count}",
+  "Full screen": "পূর্ণ পর্দা",
+  "Exit full screen": "পূর্ণ পর্দা থেকে বের হন",
+  "Expand playlist": "প্লেলিস্ট বড় করুন",
+  "Show song schedule": "গানের সময়সূচি দেখান",
+  "Use iPad volume buttons": "iPad-এর ভলিউম বোতাম ব্যবহার করুন"
 }

@@ -774,5 +774,10 @@
   "Daily Report": "Dnevno izvješće",
   "Test Message": "Testna poruka",
   "System Alert": "Upozorenje sustava",
-  "Total Songs played yesterday: {count}": "Ukupan broj jučer reproduciranih pjesama: {count}"
+  "Total Songs played yesterday: {count}": "Ukupan broj jučer reproduciranih pjesama: {count}",
+  "Full screen": "Cijeli zaslon",
+  "Exit full screen": "Izađi iz cijelog zaslona",
+  "Expand playlist": "Proširi popis za reprodukciju",
+  "Show song schedule": "Prikaži raspored pjesme",
+  "Use iPad volume buttons": "Koristi tipke za glasnoću na iPadu"
 }

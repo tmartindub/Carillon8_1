@@ -774,5 +774,10 @@
   "Daily Report": "Raport zilnic",
   "Test Message": "Mesaj de test",
   "System Alert": "Alertă de sistem",
-  "Total Songs played yesterday: {count}": "Numărul total de melodii redate ieri: {count}"
+  "Total Songs played yesterday: {count}": "Numărul total de melodii redate ieri: {count}",
+  "Full screen": "Ecran complet",
+  "Exit full screen": "Ieși din modul ecran complet",
+  "Expand playlist": "Mărește lista de redare",
+  "Show song schedule": "Arată programul melodiei",
+  "Use iPad volume buttons": "Folosește butoanele de volum de pe iPad"
 }

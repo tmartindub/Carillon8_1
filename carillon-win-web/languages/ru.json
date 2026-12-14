@@ -774,5 +774,10 @@
   "Daily Report": "Ежедневный отчёт",
   "Test Message": "Тестовое сообщение",
   "System Alert": "Системное оповещение",
-  "Total Songs played yesterday: {count}": "Всего песен воспроизведено вчера: {count}"
+  "Total Songs played yesterday: {count}": "Всего песен воспроизведено вчера: {count}",
+  "Full screen": "На весь экран",
+  "Exit full screen": "Выйти из полноэкранного режима",
+  "Expand playlist": "Увеличить плейлист",
+  "Show song schedule": "Показать расписание песни",
+  "Use iPad volume buttons": "Используйте кнопки громкости iPad"
 }

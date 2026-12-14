@@ -12,6 +12,10 @@
   let backgroundSinceTick=document.hidden;
   let scheduleViewRows=[],scheduleRenderedView=null,scheduleRenderedRows=null;
   const checkMode = new URLSearchParams(location.search).get('check')==='overnight';
+  // Safari can identify an iPad as a Mac when requesting desktop sites.
+  const ipadLayout=!checkMode && (/\biPad\b/.test(navigator.userAgent)||navigator.platform==='iPad'||
+    (navigator.maxTouchPoints>1 && (navigator.platform==='MacIntel'||/Macintosh/.test(navigator.userAgent))));
+  if(ipadLayout)document.documentElement.classList.add('ipad-layout');
   const observations = new Map();
   let activeEvent=null, startingCheck=false, checkReady=false, gapCount=0;
   function showResults(){
@@ -354,7 +358,10 @@
   };
   player.onerror=()=>{if(!busy)return;noteEvent(activeEvent,{error:'Audio could not be read'});stop('Audio could not be read. Bells stopped.');history('ERROR: Audio could not be read.');if(!checkMode)operatorApi.email.alert('Audio could not be read. Bells stopped.','audio-read');};
   $('arm').onclick=async()=>{
-    if(!armed && dirty){status('Save or cancel the song edits first.');controls();return;}
+    if(!armed && dirty){
+      if(ipadLayout&&$('scheduleEditor').hidden)$('tabletPlaylist').click();
+      status('Save or cancel the song edits first.');controls();return;
+    }
     if(armed){stop('Bells stopped.');rememberRunning(false);history('Stopped by operator');return;}
     if(!ChurchCalendar.sync(plan).songs.some(s=>s.times.some(Boolean))){status('Save a play time before enabling the schedule.');controls();return;}
     const stamp=++generation;
@@ -365,7 +372,10 @@
       const startingAudio=player.play();
       // Full screen is optional; its outcome must never decide schedule state.
       try{
-        if(!fullscreenElement()&&!fullscreenDisplay.matches)document.documentElement.requestFullscreen?.()?.catch(()=>{});
+        if(!fullscreenElement()&&!fullscreenDisplay.matches){
+          if(ipadLayout)$('tabletFullscreen').click();
+          else document.documentElement.requestFullscreen?.()?.catch(()=>{});
+        }
       }catch(error){/* Continue arming if the browser refuses full screen. */}
       await startingAudio;
       if(stamp===generation){const synced=ChurchCalendar.sync(plan);if(synced!==plan)await save(synced);if(stamp!==generation)return;rememberRunning(true);status('Bells are on.');history('Schedule started');if(!checkMode){operatorApi.email.clearAlert('schedule-enable');operatorApi.email.clearAlert('foreground');}}
@@ -551,6 +561,53 @@
   let originalThemeColor='',blackoutWasFullscreen=false,restoreAfterFullscreen=false;
   const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement;
   const fullscreenDisplay=window.matchMedia('(display-mode: fullscreen)');
+  if(ipadLayout){
+    const root=document.documentElement,full=$('tabletFullscreen'),playlist=$('tabletPlaylist');
+    const request=root.requestFullscreen||root.webkitRequestFullscreen||root.webkitRequestFullScreen;
+    const exit=document.exitFullscreen||document.webkitExitFullscreen||document.webkitCancelFullScreen;
+    const supported=request && exit && (document.fullscreenEnabled??document.webkitFullscreenEnabled??true);
+    const schedule=$('scheduleEditor');
+    playlist.hidden=false;
+    function updateFullscreen(){
+      const active=fullscreenElement()===root;
+      full.hidden=!supported||(!active&&fullscreenDisplay.matches);
+      full.textContent=Language.text(active?'Exit full screen':'Full screen');
+    }
+    full.onclick=()=>{
+      if(full.hidden)return;
+      // A refused or interrupted request must never affect playback or arming.
+      try{
+        const result=fullscreenElement()===root?exit.call(document):request.call(root);
+        result?.catch(updateFullscreen);
+      }catch{updateFullscreen();}
+    };
+    document.addEventListener('fullscreenchange',updateFullscreen);
+    document.addEventListener('webkitfullscreenchange',updateFullscreen);
+    fullscreenDisplay.addEventListener('change',updateFullscreen);
+    playlist.onclick=()=>{
+      schedule.hidden=!schedule.hidden;
+      schedule.parentElement.classList.toggle('playlistOnly',schedule.hidden);
+      playlist.setAttribute('aria-expanded',String(!schedule.hidden));
+      playlist.textContent=Language.text(schedule.hidden?'Show song schedule':'Expand playlist');
+    };
+    function tabletLabels(){
+      updateFullscreen();
+      $('hardwareVolume').textContent=Language.text('Use iPad volume buttons');
+      playlist.textContent=Language.text(schedule.hidden?'Show song schedule':'Expand playlist');
+      const locale=Language.snapshot().locale;
+      const shortDay=new Intl.DateTimeFormat(locale,{weekday:'short'});
+      const fullDay=new Intl.DateTimeFormat(locale,{weekday:'long'});
+      days.forEach((input,index)=>{
+        const date=new Date(2024,0,1+index); // Monday through Sunday, in local time.
+        const label=input.parentElement;
+        label.lastChild.data=shortDay.format(date);
+        label.title=fullDay.format(date);
+        input.setAttribute('aria-label',label.title);
+      });
+    }
+    tabletLabels();
+    document.addEventListener('app-language',tabletLabels);
+  }
   function leaveBlackoutFullscreen(){
     if(fullscreenElement()!==blackoutScreen)return;
     const exit=document.fullscreenElement===blackoutScreen?document.exitFullscreen:

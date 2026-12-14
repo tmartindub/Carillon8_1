@@ -774,5 +774,10 @@
   "Daily Report": "Päiväraportti",
   "Test Message": "Testiviesti",
   "System Alert": "Järjestelmähälytys",
-  "Total Songs played yesterday: {count}": "Eilen soitettuja kappaleita yhteensä: {count}"
+  "Total Songs played yesterday: {count}": "Eilen soitettuja kappaleita yhteensä: {count}",
+  "Full screen": "Koko näyttö",
+  "Exit full screen": "Poistu koko näytön tilasta",
+  "Expand playlist": "Suurenna soittolistaa",
+  "Show song schedule": "Näytä kappaleen aikataulu",
+  "Use iPad volume buttons": "Säädä ääntä iPadin painikkeilla"
 }

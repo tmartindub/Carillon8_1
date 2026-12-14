@@ -774,5 +774,10 @@
   "Daily Report": "Daily Report",
   "Test Message": "Test Message",
   "System Alert": "System Alert",
-  "Total Songs played yesterday: {count}": "Total Songs played yesterday: {count}"
+  "Total Songs played yesterday: {count}": "Total Songs played yesterday: {count}",
+  "Full screen": "Full screen",
+  "Exit full screen": "Exit full screen",
+  "Expand playlist": "Expand playlist",
+  "Show song schedule": "Show song schedule",
+  "Use iPad volume buttons": "Use iPad volume buttons"
 }

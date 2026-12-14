@@ -774,5 +774,10 @@
   "Daily Report": "Napi jelentés",
   "Test Message": "Tesztüzenet",
   "System Alert": "Rendszerriasztás",
-  "Total Songs played yesterday: {count}": "A tegnap lejátszott dalok száma összesen: {count}"
+  "Total Songs played yesterday: {count}": "A tegnap lejátszott dalok száma összesen: {count}",
+  "Full screen": "Teljes képernyő",
+  "Exit full screen": "Kilépés a teljes képernyőből",
+  "Expand playlist": "Lejátszási lista nagyítása",
+  "Show song schedule": "A dal ütemezésének megjelenítése",
+  "Use iPad volume buttons": "Használja az iPad hangerőgombjait"
 }
